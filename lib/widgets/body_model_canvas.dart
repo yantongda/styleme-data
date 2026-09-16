@@ -234,6 +234,10 @@ Color skinColorFor(UserProfile? profile) {
 /// 把整套试穿场景画到 [canvas] 上（人体轮廓 + 衣物图层）。
 ///
 /// **widget 与离屏渲染共用**此函数，保证屏幕所见与导出图完全一致。
+///
+/// [viewScaleX] / [viewLeanDeg]：POSE 的**视图近似**（横向缩放 / 整体倾斜，
+/// 见 `models/pose_template.dart` 的 `kPoseViewProfiles`）。以**脚底**为支点，
+/// 因此倾斜时人物不会离地；真实 POSE 轮廓落地后此段由网格变形取代。
 void paintTryOnScene(
   Canvas canvas,
   Size size, {
@@ -241,8 +245,19 @@ void paintTryOnScene(
   required BodySilhouetteStyle style,
   required List<GarmentLayer> layers,
   required Map<String, ui.Image> images,
+  double viewScaleX = 1.0,
+  double viewLeanDeg = 0.0,
 }) {
   final BodyGeometry geo = BodyGeometry.fit(metrics, size);
+
+  final bool posed = viewScaleX != 1.0 || viewLeanDeg != 0.0;
+  if (posed) {
+    canvas.save();
+    canvas.translate(geo.centerX, geo.floorY);
+    if (viewLeanDeg != 0.0) canvas.rotate(viewLeanDeg * math.pi / 180);
+    if (viewScaleX != 1.0) canvas.scale(viewScaleX, 1.0);
+    canvas.translate(-geo.centerX, -geo.floorY);
+  }
 
   // 1) 人体轮廓。
   BodySilhouettePainter(geometry: geo, style: style).paint(canvas, size);
@@ -263,6 +278,8 @@ void paintTryOnScene(
       }
     }
   }
+
+  if (posed) canvas.restore();
 }
 
 /// 等比绘制：把整张图按「内切」缩放到 [rect] 内，不拉伸变形。
@@ -385,6 +402,8 @@ Future<ui.Image> renderTryOnImage({
   Color? skinColor,
   bool showGuides = false,
   Map<String, ui.Image>? images,
+  double viewScaleX = 1.0,
+  double viewLeanDeg = 0.0,
 }) async {
   final Map<String, ui.Image> decoded =
       images ?? await decodeGarmentImages(layers);
@@ -408,6 +427,8 @@ Future<ui.Image> renderTryOnImage({
     style: style,
     layers: layers,
     images: decoded,
+    viewScaleX: viewScaleX,
+    viewLeanDeg: viewLeanDeg,
   );
   final ui.Picture picture = recorder.endRecording();
   return picture.toImage(size.width.round(), size.height.round());
@@ -422,6 +443,8 @@ Future<Uint8List> renderTryOnPng({
   Color? skinColor,
   bool showGuides = false,
   Map<String, ui.Image>? images,
+  double viewScaleX = 1.0,
+  double viewLeanDeg = 0.0,
 }) async {
   final ui.Image image = await renderTryOnImage(
     heightCm: heightCm,
@@ -431,6 +454,8 @@ Future<Uint8List> renderTryOnPng({
     skinColor: skinColor,
     showGuides: showGuides,
     images: images,
+    viewScaleX: viewScaleX,
+    viewLeanDeg: viewLeanDeg,
   );
   final ByteData? data =
       await image.toByteData(format: ui.ImageByteFormat.png);
@@ -471,6 +496,12 @@ class BodyModelCanvas extends StatefulWidget {
   /// 是否绘制辅助线（肩 / 腰 / 臀 / 膝），便于核对衣物落位。
   final bool showGuides;
 
+  /// POSE 视图近似的**横向缩放**（1.0 = 原比例；侧身姿态收窄以显瘦）。
+  final double viewScaleX;
+
+  /// POSE 视图近似的**整体倾斜角度**（度，绕脚底旋转）。
+  final double viewLeanDeg;
+
   const BodyModelCanvas({
     super.key,
     required this.heightCm,
@@ -478,6 +509,8 @@ class BodyModelCanvas extends StatefulWidget {
     this.layers = const <GarmentLayer>[],
     this.skinColor,
     this.showGuides = false,
+    this.viewScaleX = 1.0,
+    this.viewLeanDeg = 0.0,
   });
 
   @override
@@ -548,6 +581,8 @@ class _BodyModelCanvasState extends State<BodyModelCanvas> {
           style: style,
           layers: widget.layers,
           images: _images,
+          viewScaleX: widget.viewScaleX,
+          viewLeanDeg: widget.viewLeanDeg,
         ),
         child: const SizedBox.expand(),
       ),
@@ -561,12 +596,16 @@ class _GarmentPainter extends CustomPainter {
   final BodySilhouetteStyle style;
   final List<GarmentLayer> layers;
   final Map<String, ui.Image> images;
+  final double viewScaleX;
+  final double viewLeanDeg;
 
   _GarmentPainter({
     required this.metrics,
     required this.style,
     required this.layers,
     required this.images,
+    this.viewScaleX = 1.0,
+    this.viewLeanDeg = 0.0,
   });
 
   @override
@@ -578,6 +617,8 @@ class _GarmentPainter extends CustomPainter {
       style: style,
       layers: layers,
       images: images,
+      viewScaleX: viewScaleX,
+      viewLeanDeg: viewLeanDeg,
     );
   }
 
@@ -589,6 +630,8 @@ class _GarmentPainter extends CustomPainter {
         oldDelegate.metrics.waistCm != metrics.waistCm ||
         oldDelegate.metrics.hipCm != metrics.hipCm ||
         oldDelegate.style.fill != style.fill ||
+        oldDelegate.viewScaleX != viewScaleX ||
+        oldDelegate.viewLeanDeg != viewLeanDeg ||
         oldDelegate.layers.length != layers.length) {
       return true;
     }

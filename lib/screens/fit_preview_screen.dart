@@ -1,13 +1,20 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/body_metrics.dart';
 import '../core/constants.dart';
 import '../models/item_measurements.dart';
+import '../models/pose_template.dart';
 import '../models/user_profile.dart';
 import '../models/wardrobe_item.dart';
+import '../providers/pose_provider.dart';
+import '../providers/recommendation_provider.dart';
 import '../providers/user_provider.dart';
 import '../services/fit_calculator.dart';
+import '../services/pose_auto_switcher.dart';
+import '../services/pose_scorer.dart';
 import '../widgets/body_model_canvas.dart';
 
 /// 参数化试穿预览页。
@@ -45,13 +52,85 @@ class _FitPreviewScreenState extends ConsumerState<FitPreviewScreen> {
   /// 对比模式的三个身高（cm）。
   static const List<double> kCompareHeights = <double>[155, 165, 175];
 
+  /// POSE 自动切换定时器（200ms 一次，仅负责**注入时间**给纯状态机）。
+  Timer? _poseTimer;
+
+  /// 当前展示的 POSE id。
+  String _poseId = kPoseTemplates.first.id;
+
+  /// 当前 POSE 的开始时间（用于向偏好学习器上报停留时长）。
+  DateTime _poseStartedAt = DateTime.now();
+
   @override
   void initState() {
     super.initState();
     // 初始身高取档案值（滑块范围内）。
     final UserProfile? profile = ref.read(userProvider).value;
     _height = clampPreviewHeight(profile?.height ?? 165);
+    unawaited(_initPoses());
   }
+
+  @override
+  void dispose() {
+    _poseTimer?.cancel();
+    super.dispose();
+  }
+
+  /// 计算 POSE 排序（搭配 / 场合 / 身材 / 偏好）并启动自动切换。
+  ///
+  /// 偏好权重读取失败时退化为空表 —— 评分会自动走中性值，不影响功能可用性。
+  Future<void> _initPoses() async {
+    Map<String, double> weights = const <String, double>{};
+    try {
+      weights = await ref.read(posePreferenceProvider.future);
+    } catch (_) {
+      weights = const <String, double>{};
+    }
+    if (!mounted) return;
+
+    final String occasion =
+        ref.read(recommendationProvider.notifier).lastOccasion;
+    final List<PoseScore> ranked = rankPoses(
+      items: widget.items,
+      occasion: occasion,
+      profile: ref.read(userProvider).value,
+      preferenceWeights: weights,
+    );
+
+    final PoseAutoSwitcher switcher = ref.read(poseSwitcherProvider);
+    switcher.setRanked(<String>[for (final PoseScore s in ranked) s.pose.id]);
+
+    setState(() {
+      _poseId = switcher.currentId;
+      _poseStartedAt = DateTime.now();
+    });
+
+    // 定时驱动：纯状态机不持有 Timer（便于单测），此处只负责注入时间。
+    _poseTimer?.cancel();
+    _poseTimer = Timer.periodic(const Duration(milliseconds: 200), (_) {
+      if (!mounted) return;
+      switcher.advance(const Duration(milliseconds: 200));
+      _syncPoseFromSwitcher();
+    });
+  }
+
+  /// 把切换器的当前 POSE 同步到 UI，并把**上一个姿态**的停留时长记入偏好学习。
+  void _syncPoseFromSwitcher() {
+    final PoseAutoSwitcher switcher = ref.read(poseSwitcherProvider);
+    if (switcher.currentId == _poseId) return;
+    final String previous = _poseId;
+    final Duration dwell = DateTime.now().difference(_poseStartedAt);
+    unawaited(
+      ref.read(posePreferenceLearnerProvider).recordDwell(previous, dwell),
+    );
+    setState(() {
+      _poseId = switcher.currentId;
+      _poseStartedAt = DateTime.now();
+    });
+  }
+
+  /// 当前 POSE 模板。
+  PoseTemplate get _pose => poseById(_poseId);
 
   // -------------------- 数据组装 --------------------
 
@@ -168,6 +247,8 @@ class _FitPreviewScreenState extends ConsumerState<FitPreviewScreen> {
       fits.map((GarmentFit f) => f.verdict),
     );
 
+    final PoseAutoSwitcher switcher = ref.watch(poseSwitcherProvider);
+
     return Scaffold(
       appBar: AppBar(title: const Text('试穿预览')),
       body: SafeArea(
@@ -178,9 +259,26 @@ class _FitPreviewScreenState extends ConsumerState<FitPreviewScreen> {
               flex: 7,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                child: _compare ? _buildCompare(profile) : _buildSingle(profile),
+                child: _compare
+                    ? _buildCompare(profile)
+                    // 点按画面 = 用户交互 → 暂停自动切换；松手后 3 秒恢复。
+                    : GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTapDown: (_) => switcher.beginInteraction(),
+                        onTapUp: (_) => switcher.endInteraction(),
+                        onTapCancel: switcher.endInteraction,
+                        child: AnimatedSwitcher(
+                          duration: kPoseCrossfadeDuration,
+                          child: KeyedSubtree(
+                            key: ValueKey<String>(_poseId),
+                            child: _buildSingle(profile),
+                          ),
+                        ),
+                      ),
               ),
             ),
+            // POSE 状态行（单人模式）：姿态名 + 暂停/恢复。
+            if (!_compare) _buildPoseBar(switcher, theme),
             // 单品结论行（单人模式）。
             if (!_compare && fits.isNotEmpty) _buildVerdictChips(fits, theme),
             // 整体结论 + 身高滑块。
@@ -194,12 +292,73 @@ class _FitPreviewScreenState extends ConsumerState<FitPreviewScreen> {
     );
   }
 
-  /// 单人试穿画布。
+  /// 单人试穿画布（应用当前 POSE 的视图近似参数）。
   Widget _buildSingle(UserProfile? profile) {
+    final ({double leanDeg, double scaleX}) view = poseViewProfile(_poseId);
     return BodyModelCanvas(
       heightCm: _height,
       profile: profile,
       layers: _buildLayers(_height),
+      viewScaleX: view.scaleX,
+      viewLeanDeg: view.leanDeg,
+    );
+  }
+
+  /// POSE 状态行：当前姿态名（小字）+ 提示 + 暂停/恢复按钮。
+  Widget _buildPoseBar(PoseAutoSwitcher switcher, ThemeData theme) {
+    final bool playing = switcher.autoPlaying;
+    final String status = switcher.stopped
+        ? '已停止'
+        : (switcher.paused ? '互动中已暂停' : '自动换姿势');
+    final ({double leanDeg, double scaleX}) view = poseViewProfile(_poseId);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Row(
+        children: <Widget>[
+          Icon(
+            Icons.accessibility_new_outlined,
+            size: 16,
+            color: theme.colorScheme.primary,
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  '${_pose.displayName} · $status',
+                  style: theme.textTheme.bodySmall
+                      ?.copyWith(fontWeight: FontWeight.w600),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  // 侧身姿态顺带把「视觉收窄 = 显瘦」这一事实说清楚。
+                  view.scaleX < 1.0 ? '${_pose.hint}（视觉收窄）' : _pose.hint,
+                  style: theme.textTheme.labelSmall
+                      ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: playing ? '暂停自动换姿势' : '继续自动换姿势',
+            icon: Icon(
+              playing ? Icons.pause_circle_outline : Icons.play_circle_outline,
+            ),
+            onPressed: () {
+              if (playing) {
+                switcher.stopAuto();
+              } else {
+                switcher.resumeNow();
+              }
+              setState(() {});
+            },
+          ),
+        ],
+      ),
     );
   }
 
@@ -299,6 +458,11 @@ class _FitPreviewScreenState extends ConsumerState<FitPreviewScreen> {
               label: '${_height.round()}cm',
               value: _height,
               onChanged: (double v) => setState(() => _height = v),
+              // 拖动滑块也是在「交互」→ 暂停自动换姿势，松手后 3 秒恢复。
+              onChangeStart: (_) =>
+                  ref.read(poseSwitcherProvider).beginInteraction(),
+              onChangeEnd: (_) =>
+                  ref.read(poseSwitcherProvider).endInteraction(),
             ),
           ),
           SizedBox(

@@ -313,14 +313,14 @@ void main() {
 
     test('无图（色块兜底）也能出图，且不遮挡人体轮廓', () async {
       final ui.Image image = await render(
-        layers: <GarmentLayer>[
+        layers: const <GarmentLayer>[
           GarmentLayer(
             type: FitGarmentType.pant,
             lengthCm: 100,
             widthCm: 40,
             category: 'bottom',
             subcategory: '牛仔裤',
-            fallbackColor: const Color(0xFF3F3F46),
+            fallbackColor: Color(0xFF3F3F46),
           ),
           GarmentLayer(
             type: FitGarmentType.top,
@@ -328,7 +328,7 @@ void main() {
             widthCm: 52,
             category: 'top',
             subcategory: '衬衫',
-            fallbackColor: const Color(0xFF4A7FD4),
+            fallbackColor: Color(0xFF4A7FD4),
           ),
         ],
       );
