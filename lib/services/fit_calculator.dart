@@ -302,6 +302,10 @@ FitVerdict? overallFitVerdict(Iterable<FitVerdict> results) {
   return worst;
 }
 
-/// 把身高限制在滑块合法区间（140 ~ 190cm，产品规格）。
+/// 把身高限制在滑块合法区间（`BodyMetrics.kMinHeightCm` ~ `kMaxHeightCm`，即 150~190cm）。
+///
+/// 此前硬编码 `140...190`，与人体模型 [BodyMetrics] 的合法区间（下限 150）不一致，
+/// 会让 140~150 段的身高落进模型未定义的区间，导致轮廓与围度推算失真。
+/// 现统一以 [BodyMetrics] 为唯一来源。
 double clampPreviewHeight(double cm) =>
-    cm.clamp(140, 190).toDouble();
+    cm.clamp(BodyMetrics.kMinHeightCm, BodyMetrics.kMaxHeightCm).toDouble();

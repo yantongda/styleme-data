@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -8,7 +9,21 @@ import 'package:flutter/material.dart';
 import '../core/body_metrics.dart';
 import '../models/user_profile.dart';
 import '../services/fit_calculator.dart';
+import '../utils/image_processor.dart';
 import 'body_silhouette_painter.dart';
+
+/// 归一化衣物画布的边长（`ImageProcessor.normalizeClothing` 的 `canvasSize` 默认值）。
+const double kNormalizedCanvasSize = 300;
+
+/// 归一化衣物图的**主体覆盖率**：主体长边只占画布的
+/// `kNormalizeTargetLongEdge / kNormalizedCanvasSize`（200/300 = 2/3），
+/// 四周是透明留边。
+const double kNormalizedCoverage =
+    kNormalizeTargetLongEdge / kNormalizedCanvasSize;
+
+/// 归一化图的贴图矩形**补偿系数**（放大以抵消透明留边），
+/// 使主体最终呈现为真实厘米尺寸。
+const double kCoverageCompensation = 1 / kNormalizedCoverage;
 
 /// 单件衣物图层（试穿贴图的最小描述）。
 class GarmentLayer {
@@ -21,8 +36,23 @@ class GarmentLayer {
   /// 衣物宽度（cm，正面投影）。
   final double widthCm;
 
+  /// 衣物分类码（`top` / `outer` / `bottom` / `shoes` / `accessory`）。
+  ///
+  /// 用于鞋与配饰的贴图定位——这两类不参与衣长判断（[type] 对其无意义），
+  /// 但仍需贴到身体的正确部位。
+  final String category;
+
+  /// 子分类码（配饰定位到帽 / 眼镜 / 围巾 / 首饰 / 腰带 / 包时使用）。
+  final String subcategory;
+
   /// 标准化图片路径（白底图最佳）；null 或加载失败时画色块兜底。
   final String? imagePath;
+
+  /// [imagePath] 是否为 [normalizeClothing] 的产物（带透明留边的归一化图）。
+  ///
+  /// 为 true 时贴图矩形会按 [kCoverageCompensation] 放大，使主体呈现为真实
+  /// 尺寸；原始照片（未归一化）必须为 false，否则会被错误放大 1.5 倍。
+  final bool isNormalized;
 
   /// 无图时的兜底色块颜色（建议用衣物主色）。
   final Color fallbackColor;
@@ -31,7 +61,10 @@ class GarmentLayer {
     required this.type,
     required this.lengthCm,
     required this.widthCm,
+    this.category = '',
+    this.subcategory = '',
     this.imagePath,
+    this.isNormalized = false,
     this.fallbackColor = const Color(0xFFB7AEDB),
   });
 
@@ -41,35 +74,163 @@ class GarmentLayer {
       other.type == type &&
       other.lengthCm == lengthCm &&
       other.widthCm == widthCm &&
+      other.category == category &&
+      other.subcategory == subcategory &&
       other.imagePath == imagePath &&
+      other.isNormalized == isNormalized &&
       other.fallbackColor == fallbackColor;
 
   @override
-  int get hashCode =>
-      Object.hash(type, lengthCm, widthCm, imagePath, fallbackColor);
+  int get hashCode => Object.hash(
+        type,
+        lengthCm,
+        widthCm,
+        category,
+        subcategory,
+        imagePath,
+        isNormalized,
+        fallbackColor,
+      );
+}
+
+/// 配饰的默认贴图边长 / 身高（帽 / 眼镜 / 围巾等佩戴物的典型占比）。
+const double kAccessorySizeRatio = 0.11;
+
+/// 鞋的贴图尺寸相对脚宽的比例（宽 / 高）。
+const double kShoeWidthRatio = 1.0;
+const double kShoeHeightRatio = 0.9;
+
+/// 双腿中轴的横向偏移系数（与 [BodySilhouettePainter] 的 `_drawLegs` 一致，
+/// 保证鞋正好落在画出来的脚上）。
+const double kLegOffsetRatio = 0.48;
+
+/// 计算衣物图层在画布上的**贴图矩形**（**纯函数，可单测**）。
+///
+/// 返回 1 个矩形（上装 / 连衣裙 / 裤装 / 配饰）或 2 个（鞋：左右两只）。
+///
+/// 规则（全部经 [BodyGeometry] 从厘米换算到像素）：
+/// - 上装 / 外套 / 连衣裙：主体顶边对齐 **HPS（高肩点）**；
+/// - 裤装：主体顶边对齐 **腰线**；
+/// - 鞋：两只并排贴地，横轴对齐 [BodySilhouettePainter] 画出的双腿中轴；
+/// - 配饰：按子分类映射到头 / 眼 / 颈 / 胸 / 腰 / 髋侧；
+/// - 归一化图（[GarmentLayer.isNormalized]）的矩形按 [kCoverageCompensation]
+///   放大——因为归一化图里主体只占画布的 2/3，放大后主体才等于真实尺寸。
+List<Rect> garmentRectsFor(GarmentLayer layer, BodyGeometry geo) {
+  final double inflate = layer.isNormalized ? kCoverageCompensation : 1.0;
+
+  switch (layer.category) {
+    case 'shoes':
+      return _shoeRects(geo, inflate, layer.imagePath != null);
+
+    case 'accessory':
+      return _accessoryRects(geo, inflate, layer.subcategory);
+
+    default:
+      // 上装 / 外套 / 连衣裙 / 裤装 / 未知分类。
+      final double anchorY = layer.type == FitGarmentType.pant
+          ? geo.waistY
+          : geo.hpsY;
+      return <Rect>[_bodyRect(geo, layer, anchorY, inflate)];
+  }
+}
+
+/// 躯干类衣物（上装 / 连衣裙 / 裤装）的贴图矩形。
+///
+/// 采用**正方形**贴图框 + 等比绘制：归一化图本身是正方形透明画布，放进正方形
+/// 框可完整呈现且不变形；原始照片也按「长边贴合」呈现，不会被拉伸。
+/// 主体中心 = 框中心，故框中心 = 锚点 + 长边/2，使主体顶边正好落在锚点上。
+Rect _bodyRect(
+  BodyGeometry geo,
+  GarmentLayer layer,
+  double anchorY,
+  double inflate,
+) {
+  final double longEdgeCm = math.max(layer.lengthCm, layer.widthCm);
+  final double subjectH = geo.len(longEdgeCm);
+  final double side = subjectH * inflate;
+  return Rect.fromCenter(
+    center: Offset(geo.centerX, anchorY + subjectH / 2),
+    width: side,
+    height: side,
+  );
+}
+
+/// 鞋：左右两只，底边贴地，中轴对齐双腿。
+List<Rect> _shoeRects(BodyGeometry geo, double inflate, bool hasImage) {
+  final double w = geo.len(geo.metrics.footWidth) * kShoeWidthRatio * inflate;
+  final double h = geo.len(geo.metrics.footWidth) * kShoeHeightRatio * inflate;
+  final double legOffset = geo.hipHalf * kLegOffsetRatio;
+  return <Rect>[
+    for (final int side in <int>[-1, 1])
+      Rect.fromLTWH(
+        geo.centerX + side * legOffset - w / 2,
+        geo.floorY - h,
+        w,
+        h,
+      ),
+  ];
+}
+
+/// 配饰：按子分类映射佩戴位置（与人体关键点对齐）。
+List<Rect> _accessoryRects(
+  BodyGeometry geo,
+  double inflate,
+  String subcategory,
+) {
+  final BodyMetrics m = geo.metrics;
+  final double side = geo.len(kAccessorySizeRatio * m.heightCm) * inflate;
+
+  double cx = geo.centerX;
+  double cy;
+  switch (subcategory) {
+    case 'hat':
+      cy = geo.headTopY + side * 0.18;
+      break;
+    case 'glasses':
+      cy = geo.headCenterY;
+      break;
+    case 'scarf':
+      cy = (geo.chinY + geo.shoulderY) / 2;
+      break;
+    case 'jewelry':
+      cy = geo.bustY;
+      break;
+    case 'belt':
+      cy = geo.waistY;
+      break;
+    case 'bag':
+      cx = geo.xAt(m.hipWidth * 0.62);
+      cy = geo.hipY;
+      break;
+    default:
+      cy = geo.bustY;
+  }
+  return <Rect>[
+    Rect.fromCenter(center: Offset(cx, cy), width: side, height: side),
+  ];
 }
 
 /// 参数化人体试穿画布。
 ///
 /// 组成：
 /// 1. **人体轮廓**：复用 [BodySilhouettePainter]，以 [BodyMetrics.fromProfile]
-///    由UserProfile（身高 / 肩宽 / 胸围 / 腰围 / 臀围；腿长按人体比例推导）
+///    由 UserProfile（身高 / 肩宽 / 胸围 / 腰围 / 臀围；腿长按人体比例推导）
 ///    构建，头部椭圆 + 圆滑躯干 + 四肢，全部尺寸随身高线性缩放；
 /// 2. **衣物图层**：按 [GarmentLayer] 列表顺序叠放（建议：裤 → 上衣/连衣裙
-///    → 外套），位置由几何锚点 + 真实物理尺寸换算（见 [_GarmentPainter]），
-///    已加载的图片走 `Canvas.drawImageRect`，无图/加载失败画圆角色块兜底；
+///    → 外套 → 鞋 → 配饰），位置由 [garmentRectsFor] 计算（几何锚点 + 真实物理
+///    尺寸换算），已加载的图片走**等比**绘制，无图/加载失败画圆角色块兜底；
 /// 3. **肤色**：默认按档案 skinTone 映射，可用 [skinColor] 直接覆盖。
 ///
 /// 全部绘制为本地即时计算（无图片解码缓存之外的任何开销），身高滑块拖动时
 /// 仅重绘矢量，流畅无卡顿。
 class BodyModelCanvas extends StatefulWidget {
-  /// 当前身高（cm，滑块值 140~190）。
+  /// 当前身高（cm，滑块值 [BodyMetrics.kMinHeightCm] ~ [BodyMetrics.kMaxHeightCm]）。
   final double heightCm;
 
   /// 用户档案（围度来源；null 用典型身材）。
   final UserProfile? profile;
 
-  /// 衣物图层（按绘制顺序：下装在前，外层在后）。
+  /// 衣物图层（按绘制顺序：下装在前，外层与配饰在后）。
   final List<GarmentLayer> layers;
 
   /// 肤色覆盖（null 时按档案 skinTone / 默认暖色映射）。
@@ -189,12 +350,12 @@ class _BodyModelCanvasState extends State<BodyModelCanvas> {
 
 /// 人体 + 衣物图层绘制器。
 ///
-/// 衣物落位规则（全部真实物理尺寸经 [BodyGeometry] 换算）：
-/// - 上衣 / 外套 / 连衣裙：顶边对齐 **HPS（高肩点）**，高度 = 衣长/裙长，
-///   宽度居中；
-/// - 裤装：顶边对齐 **腰线**，高度 = 裤长，宽度居中；
-/// - 裤长超过脚踝继续向下延伸（画布裁剪到地面线附近）——拖地可在视觉上
-///   直接看到。
+/// 衣物落位由 [garmentRectsFor] 计算（全部真实物理尺寸经 [BodyGeometry] 换算）：
+/// - 上装 / 外套 / 连衣裙：顶边对齐 **HPS（高肩点）**；
+/// - 裤装：顶边对齐 **腰线**；裤长超过脚踝继续向下延伸，拖地可视觉直见；
+/// - 鞋：两只并排贴地；配饰：按子分类映射到头 / 眼 / 颈 / 胸 / 腰 / 髋侧。
+///
+/// 图片一律**等比**绘制（按矩形内切），不做拉伸，避免非正方形图变形。
 class _GarmentPainter extends CustomPainter {
   final BodyMetrics metrics;
   final BodySilhouetteStyle style;
@@ -215,42 +376,38 @@ class _GarmentPainter extends CustomPainter {
     // 1) 人体轮廓（复用既有绘制器）。
     BodySilhouettePainter(geometry: geo, style: style).paint(canvas, size);
 
-    // 2) 衣物图层按传入顺序叠放。
+    // 2) 衣物图层按传入顺序叠放（鞋与配饰可能各占多个矩形）。
     for (final GarmentLayer layer in layers) {
-      final Rect rect = _garmentRect(geo, layer);
       final ui.Image? image =
           layer.imagePath == null ? null : images[layer.imagePath];
-      if (image != null) {
-        final Paint p = Paint()..filterQuality = FilterQuality.medium;
-        canvas.drawImageRect(
-          image,
-          Rect.fromLTWH(
-            0,
-            0,
-            image.width.toDouble(),
-            image.height.toDouble(),
-          ),
-          rect,
-          p,
-        );
-      } else {
-        _drawFallbackBlock(canvas, rect, layer, geo);
+      for (final Rect rect in garmentRectsFor(layer, geo)) {
+        if (image != null) {
+          _drawImageContained(canvas, image, rect);
+        } else {
+          _drawFallbackBlock(canvas, rect, layer, geo);
+        }
       }
     }
   }
 
-  /// 计算衣物落位矩形（像素）。
-  Rect _garmentRect(BodyGeometry geo, GarmentLayer layer) {
-    final double width = geo.len(layer.widthCm);
-    final double height = geo.len(layer.lengthCm);
-    final double left = geo.centerX - width / 2;
-    switch (layer.type) {
-      case FitGarmentType.top:
-      case FitGarmentType.dress:
-        return Rect.fromLTWH(left, geo.hpsY, width, height);
-      case FitGarmentType.pant:
-        return Rect.fromLTWH(left, geo.waistY, width, height);
-    }
+  /// 等比绘制：把整张图按「内切」缩放到 [rect] 内并居中，不拉伸变形。
+  void _drawImageContained(Canvas canvas, ui.Image image, Rect rect) {
+    final double iw = image.width.toDouble();
+    final double ih = image.height.toDouble();
+    if (iw <= 0 || ih <= 0 || rect.width <= 0 || rect.height <= 0) return;
+    final double scale =
+        math.min(rect.width / iw, rect.height / ih);
+    final Rect dst = Rect.fromCenter(
+      center: rect.center,
+      width: iw * scale,
+      height: ih * scale,
+    );
+    canvas.drawImageRect(
+      image,
+      Rect.fromLTWH(0, 0, iw, ih),
+      dst,
+      Paint()..filterQuality = FilterQuality.medium,
+    );
   }
 
   /// 无图兜底：半透明圆角色块 + 品类角标，保证功能可用的同时视觉可辨。
@@ -275,7 +432,7 @@ class _GarmentPainter extends CustomPainter {
     );
     final TextPainter tp = TextPainter(
       text: TextSpan(
-        text: _typeLabel(layer.type),
+        text: _typeLabel(layer),
         style: TextStyle(
           color: Colors.black.withValues(alpha: 0.45),
           fontSize: (geo.len(4)).clamp(9.0, 14.0),
@@ -289,8 +446,10 @@ class _GarmentPainter extends CustomPainter {
     );
   }
 
-  String _typeLabel(FitGarmentType type) {
-    switch (type) {
+  /// 兜底色块文字：优先子分类中文标签，其次判断类型中文名。
+  String _typeLabel(GarmentLayer layer) {
+    if (layer.subcategory.isNotEmpty) return layer.subcategory;
+    switch (layer.type) {
       case FitGarmentType.top:
         return '上衣';
       case FitGarmentType.dress:

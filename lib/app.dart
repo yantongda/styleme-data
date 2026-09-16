@@ -8,7 +8,6 @@ import 'models/wardrobe_item.dart';
 import 'screens/add_item_screen.dart';
 import 'screens/fit_preview_screen.dart';
 import 'screens/first_run_guide.dart';
-import 'screens/home_screen.dart';
 import 'screens/item_detail_screen.dart';
 import 'screens/location_screen.dart';
 import 'screens/mirror_screen.dart';
@@ -39,12 +38,6 @@ final GoRouter _router = GoRouter(
       // 极简语音首页（语音优先主界面）。
       builder: (BuildContext context, GoRouterState state) =>
           const VoiceHomeScreen(),
-    ),
-    // 经典首页（衣橱/档案/推荐面板；语音导航「打开衣橱」用独立路由）。
-    GoRoute(
-      path: '/classic',
-      builder: (BuildContext context, GoRouterState state) =>
-          const HomeScreen(),
     ),
     // 首次使用语音引导。
     GoRoute(

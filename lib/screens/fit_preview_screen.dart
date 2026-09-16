@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/body_metrics.dart';
+import '../core/constants.dart';
 import '../models/item_measurements.dart';
 import '../models/user_profile.dart';
 import '../models/wardrobe_item.dart';
@@ -13,8 +15,9 @@ import '../widgets/body_model_canvas.dart';
 /// 布局（产品规格）：
 /// - 顶部：返回 + 标题；
 /// - 中间：试穿效果图（占屏约 70%，参数化人体 + 衣物贴图）；
-/// - 单品结论行：每件可判断单品的「偏短 / 合适 / 偏长（拖地）」彩色徽标；
-/// - 底部：身高滑块（140 ~ 190cm）+ 整体结论 + 对比模式开关。
+/// - 单品结论行：每件**可判断**单品（上装 / 外套 / 连衣裙 / 裤装）的
+///   「偏短 / 合适 / 偏长（拖地）」彩色徽标；鞋与配饰只贴图、不参与判断；
+/// - 底部：身高滑块（150 ~ 190cm）+ 整体结论 + 对比模式开关。
 ///
 /// 对比模式：并排展示 155 / 165 / 175 三个身高的人体与衣长结论，
 /// 直观呈现「同一套衣服在不同身高下的差异」。
@@ -52,7 +55,7 @@ class _FitPreviewScreenState extends ConsumerState<FitPreviewScreen> {
 
   // -------------------- 数据组装 --------------------
 
-  /// 按「下装 → 连衣裙/上装 → 外套」排序（贴图叠放顺序）。
+  /// 按「下装 → 连衣裙/上装 → 外套 → 鞋 → 配饰」排序（贴图叠放顺序）。
   List<WardrobeItem> get _orderedItems {
     int priority(WardrobeItem it) {
       final FitGarmentType? t =
@@ -61,7 +64,9 @@ class _FitPreviewScreenState extends ConsumerState<FitPreviewScreen> {
       if (t == FitGarmentType.dress) return 1;
       if (it.category == 'outer') return 3;
       if (t == FitGarmentType.top) return 2;
-      return 4; // 鞋 / 配饰（不参与贴图与判断）。
+      if (it.category == 'shoes') return 4; // 鞋叠在衣物之上。
+      if (it.category == 'accessory') return 5; // 配饰最上层（围巾/腰带需盖住衣服）。
+      return 6; // 未知分类兜底。
     }
 
     final List<WardrobeItem> list = <WardrobeItem>[...widget.items];
@@ -70,29 +75,38 @@ class _FitPreviewScreenState extends ConsumerState<FitPreviewScreen> {
     return list;
   }
 
-  /// 生成给定身高下的衣物图层（仅可判断类型的单品）。
+  /// 生成给定身高下的衣物图层（躯干类 + 鞋 + 配饰）。
+  ///
+  /// 躯干类（上装 / 外套 / 连衣裙 / 裤装）需要有效长度参与衣长落位；鞋与配饰
+  /// **不参与衣长判断**，但其贴图位置由 [garmentRectsFor] 按人体关键点计算，
+  /// 因此同样入列——此前被 `type == null` 直接跳过，导致一套搭配里的鞋与配饰
+  /// 在试穿图上完全不可见。
   List<GarmentLayer> _buildLayers(double heightCm) {
     final List<GarmentLayer> layers = <GarmentLayer>[];
     for (final WardrobeItem it in _orderedItems) {
       final FitGarmentType? type =
           fitGarmentTypeFor(it.category, it.subcategory);
-      if (type == null) continue;
       final double length = effectiveLengthFor(
             category: it.category,
             subcategory: it.subcategory,
             measurements: it.measurements,
           ) ??
           0;
-      if (length <= 0) continue;
+      // 躯干类必须有有效长度才能落位；鞋 / 配饰不依赖长度。
+      if (type != null && length <= 0) continue;
+      final (String?, bool) image = _displayImage(it);
       layers.add(
         GarmentLayer(
-          type: type,
+          type: type ?? FitGarmentType.top,
           lengthCm: length,
           widthCm: defaultGarmentWidth(
             category: it.category,
             subcategory: it.subcategory,
           ),
-          imagePath: _displayImagePath(it),
+          category: it.category,
+          subcategory: subcategoryLabel(it.category, it.subcategory),
+          imagePath: image.$1,
+          isNormalized: image.$2,
           fallbackColor: _fallbackColorOf(it),
         ),
       );
@@ -117,12 +131,18 @@ class _FitPreviewScreenState extends ConsumerState<FitPreviewScreen> {
     return fits;
   }
 
-  /// 贴图路径：标准化白底图优先，回退缩略图 / 原图。
-  String? _displayImagePath(WardrobeItem it) {
-    if (it.standardizedImagePath.isNotEmpty) return it.standardizedImagePath;
-    if (it.thumbPath.isNotEmpty) return it.thumbPath;
-    if (it.imagePath.isNotEmpty) return it.imagePath;
-    return null;
+  /// 贴图来源 + 是否为归一化图：标准化白底图优先，回退缩略图 / 原图。
+  ///
+  /// 返回值第二项为 `true` 表示该图是 [normalizeClothing] 的产物（带透明留边，
+  /// 主体只占画布 2/3），画布需按 `kCoverageCompensation` 放大贴图矩形；
+  /// 原始照片必须为 `false`，否则会被错误放大 1.5 倍。
+  (String?, bool) _displayImage(WardrobeItem it) {
+    if (it.standardizedImagePath.isNotEmpty) {
+      return (it.standardizedImagePath, true);
+    }
+    if (it.thumbPath.isNotEmpty) return (it.thumbPath, false);
+    if (it.imagePath.isNotEmpty) return (it.imagePath, false);
+    return (null, false);
   }
 
   /// 无图兜底色块：用衣物主色（colorHex），解析失败用默认紫灰。
@@ -272,9 +292,10 @@ class _FitPreviewScreenState extends ConsumerState<FitPreviewScreen> {
           const Text('身高'),
           Expanded(
             child: Slider(
-              min: 140,
-              max: 190,
-              divisions: 50,
+              min: BodyMetrics.kMinHeightCm,
+              max: BodyMetrics.kMaxHeightCm,
+              divisions: (BodyMetrics.kMaxHeightCm - BodyMetrics.kMinHeightCm)
+                  .round(),
               label: '${_height.round()}cm',
               value: _height,
               onChanged: (double v) => setState(() => _height = v),
@@ -306,7 +327,7 @@ class _FitPreviewScreenState extends ConsumerState<FitPreviewScreen> {
           ),
           ButtonSegment<bool>(
             value: true,
-            icon: const Icon(Icons.people_outline, size: 18),
+            icon: Icon(Icons.people_outline, size: 18),
             label: Text('三身高对比'),
           ),
         ],

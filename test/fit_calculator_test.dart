@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:styleme/core/body_metrics.dart';
 import 'package:styleme/models/item_measurements.dart';
 import 'package:styleme/services/fit_calculator.dart';
 
@@ -242,9 +243,12 @@ void main() {
     });
   });
 
-  test('clampPreviewHeight 限制在 140~190', () {
-    expect(clampPreviewHeight(200), 190);
-    expect(clampPreviewHeight(130), 140);
+  test('clampPreviewHeight 限制在 150~190（与 BodyMetrics 一致）', () {
+    expect(clampPreviewHeight(200), BodyMetrics.kMaxHeightCm);
+    // 下限统一为 BodyMetrics.kMinHeightCm（150）——此前硬编码 140，与人体模型
+    // 的合法区间不一致。
+    expect(clampPreviewHeight(130), BodyMetrics.kMinHeightCm);
+    expect(clampPreviewHeight(140), BodyMetrics.kMinHeightCm);
     expect(clampPreviewHeight(172.5), 172.5);
   });
 }
