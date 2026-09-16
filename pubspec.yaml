@@ -1,0 +1,121 @@
+name: styleme
+description: 纯本地 AI 穿搭助手 —— 用户档案、衣橱管理与本地加密存储
+publish_to: 'none'
+version: 1.1.1+2
+
+environment:
+  # flutter_secure_storage 11.x 要求 Dart >=3.8.0、Flutter >=3.19.0；
+  # 实机运行时为 Dart 3.13 / Flutter 3.47，满足约束。
+  sdk: ">=3.8.0 <4.0.0"
+  flutter: ">=3.19.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+
+  # 状态管理：Riverpod
+  flutter_riverpod: ^2.4.0
+  # 路由：go_router
+  go_router: ^13.0.0
+
+  # 本地加密数据库：sqflite + SQLCipher（数据仅存本地，符合隐私红线）
+  # 注意：sqflite_sqlcipher 不存在 2.3.0 版本（2.x 最高 2.2.1，下一版即 3.0.0），
+  # 故使用已验证 API 的 3.4.1；其 openDatabase 与原生 sqflite 一致，仅多 password 参数。
+  sqflite: ^2.3.0
+  sqflite_sqlcipher: ^3.4.1
+  # SQLCipher 原生库提供方（Android arm64-v8a / armeabi-v7a / x86_64 .so、iOS 静态库）：
+  # sqflite_sqlcipher 的 System.loadLibrary("sqlcipher") 依赖本包打包 libsqlcipher.so，
+  # 缺少会导致真机（含华为鸿蒙）打开数据库即 UnsatisfiedLinkError 闪退。
+  sqlcipher_flutter_libs: ^0.6.0
+
+  # 路径处理
+  path: ^1.8.3
+  path_provider: ^2.1.0
+
+  # 数据库加密密钥安全存储：Android Keystore / iOS Keychain
+  # （密钥只存在系统安全区，绝不进入二进制或日志，符合隐私红线）
+  flutter_secure_storage: ^11.0.0
+
+  # 图片处理（保存 / 缩略图 / 解码），仅本地沙盒
+  image: ^4.0.17
+
+  # 本地 LLM 推理：llama.cpp Dart 绑定（LlamaParent + ChatMLFormat 架构）。
+  # 版本说明：pub 上 0.9.x 仅有 dev 预发布（0.9.0-dev.*，v1.0 重写、无 LlamaParent/
+  # ChatMLFormat API，且依赖 code_assets/hooks native-assets 构建钩子，本机离线
+  # 环境无法构建）；0.2.2 为稳定版，正是 LlamaParent + ChatMLFormat 的 API，
+  # 依赖全部纯 Dart（ffi/typed_isolate/uuid/image），无 native-assets 钩子，
+  # 离线可解析。模型推理仅在端侧执行，零网络请求。
+  llama_cpp_dart: 0.2.2
+
+  # 拍照 / 选图
+  image_picker: ^1.0.4
+
+  # 单品唯一 ID
+  uuid: ^4.0.0
+
+  # 日期 / 数字格式化
+  # 注：flutter_localizations(SDK 3.47) 传递依赖 intl ^0.20.3，故同步升级；
+  # 当前代码未直接调用 intl API，无兼容风险。
+  intl: ^0.20.3
+
+  # 轻量本地键值存储（设置项等，非敏感数据）
+  shared_preferences: ^2.2.0
+
+  # 权限申请（相机 / 相册 / 麦克风），仅最小必要权限
+  permission_handler: ^11.0.0
+
+  # 语音交互（预留，后续接入；当前未使用，无网络请求）
+  # 注：speech_to_text 6.x 仍用已废弃的 v1 嵌入 Registrar API，在 Flutter 3.47 下无法编译，
+  # 已升级到 7.x（v2 嵌入）；flutter_tts 3.x 硬编码 compileSdk 31，AGP 9 严格检查不通过，
+  # 已升级到 4.x（compileSdk 足够）。实际接入语音时请使用 7.x / 4.x 的 API。
+  speech_to_text: ^7.0.0
+  flutter_tts: ^4.0.0
+
+  # 本地通知：临时位置归位提醒（全部本地调度，零网络）。
+  # 版本说明：锁定 17.x（timezone ^0.9.0，**无 http 依赖**，符合零网络红线）；
+  # 新版 22.x 要求 timezone ^0.11（依赖 http 包，会触发离线红线检查，故不用）。
+  # 17.2.4 为 17.x 最终修复版（修复 compileSdk 34 下 bigLargeIcon(null) 重载歧义
+  # 导致 Android 构建失败的问题）。
+  flutter_local_notifications: 17.2.4
+
+  # 时区库：本地通知调度需要（flutter_local_notifications 传递依赖；
+  # 直接声明以消除 depend_on_referenced_packages 提示，锁定 0.9.x 无 http 依赖）。
+  timezone: ^0.9.0
+
+  # 模型文件下载 MD5 校验（crypto，纯 Dart 无网络；模型下载端点默认空）。
+  crypto: ^3.0.0
+  qr_flutter: ^4.1.0
+  sherpa_onnx: ^1.13.8
+  record: ^7.1.1
+  archive: ^4.3.0
+
+  # 注意：未引入任何 http / dio 等网络包，全应用无任何网络请求。
+  # flutter_local_notifications 按需求可暂时不加（后续护理提醒时再引入）。
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
+  # 宿主环境数据库测试：ffi 驱动真实 sqlite 引擎（无需 Android 设备/模拟器）。
+  # 仅用于测试，不进入发布包。
+  # 锁定 2.3.7+1：2.4.x 改用 sqlite3 3.x 的 close() API 且依赖其 native-assets 构建钩子，
+  # 在本机无外网环境无法构建；2.3.7+1 与 sqlite3 2.9.x 配套（见下方 sqlite3 精确锁定）。
+  sqflite_common_ffi: 2.3.7+1
+  # sqlite3 3.x 启用 Dart native-assets 构建钩子（构建期联网编译/下载原生库），
+  # 在本机无外网环境无法构建；精确锁定 2.9.4：构建期无钩子、运行期加载系统 DLL。
+  sqlite3: 2.9.4
+
+flutter:
+  uses-material-design: true
+  # 预置标准图册：首次启动由 StandardLibrary 复制到沙盒。
+  # 含模特模板、5 类标准单品参考图、3 张示例搭配图。
+  assets:
+    - assets/standard_library/
+    # 预置标签库（衣橱录入标签兜底系统）：品类 / 风格 / 颜色 / 材质。
+    - assets/preset_tags.json
+    # 模型下载清单（含 ASR 等离线模型真实下载 URL，lib/ 内置清单端点保持空）。
+    - assets/model_manifest.json
+    # 合规文档：开源许可证（NOTICE）与隐私政策（应用内可查看）。
+    - assets/notices/

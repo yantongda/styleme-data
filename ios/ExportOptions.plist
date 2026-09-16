@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- 分发方式：
+         app-store-connect   → 上传 App Store（上架用，需 App Store 描述文件）
+         ad-hoc              → 指定设备直装（TestFlight 外测 / 内部测试）
+         development         → 开发调试
+         首次使用请改为你的实际方式 -->
+    <key>method</key>
+    <string>ad-hoc</string>
+
+    <!-- 版本信息（git tag 如 v0.1.0） -->
+    <key>compileBitcode</key>
+    <false/>
+
+    <!-- 签名身份（与 Secrets 导入的证书对应；默认自动选择） -->
+    <key>signingStyle</key>
+    <string>manual</string>
+
+    <!-- 描述文件映射（Bundle ID 必须与 ios/Runner.xcodeproj 一致）：
+         <key>com.styleme.app</key>
+         <string>styleme_ci</string>   ← 描述文件名（不含 .mobileprovision）
+         与工作流第 8 步写入的名字一致 -->
+    <key>provisioningProfiles</key>
+    <dict>
+        <key>com.styleme.app</key>
+        <string>styleme_ci</string>
+    </dict>
+
+    <!-- 上架到 App Store 时，产物会附带可选的 export compliance（默认关闭） -->
+    <key>stripSwiftSymbols</key>
+    <true/>
+</dict>
+</plist>

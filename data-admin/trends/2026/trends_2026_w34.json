@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "year": 2026,
+  "week": 34,
+  "fetched_at": "2026-08-21T06:00:00Z",
+  "source": "公开趋势聚合（示例数据，由 crawler 每周更新）",
+  "colors": [
+    { "name": "雾霾蓝", "hex": "#A9B8D0", "heat": 92 },
+    { "name": "奶油白", "hex": "#F5F0E6", "heat": 88 },
+    { "name": "焦糖棕", "hex": "#8C5A35", "heat": 80 },
+    { "name": "苔藓绿", "hex": "#6B7A5A", "heat": 74 }
+  ],
+  "styles": [
+    { "name": "clean fit 通勤", "heat": 90, "keywords": ["直筒", "低饱和", "羊毛混纺"] },
+    { "name": "静奢风（Quiet Luxury）", "heat": 84, "keywords": ["羊绒", "无logo", "大地色"] },
+    { "name": "复古学院", "heat": 72, "keywords": ["格纹", "针织背心", "乐福鞋"] }
+  ],
+  "items": [
+    { "category": "top", "name": "圆领针织衫", "heat": 86 },
+    { "category": "bottom", "name": "高腰直筒裤", "heat": 83 },
+    { "category": "outer", "name": "羊毛大衣", "heat": 78 },
+    { "category": "shoes", "name": "乐福鞋", "heat": 70 }
+  ],
+  "advice": "本周主推「低饱和大地色系 + 干净利落剪裁」，适合通勤与初秋过渡季搭配。"
+}

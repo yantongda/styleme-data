@@ -1,0 +1,248 @@
+# StyleMe 打包发布构建指南
+
+> 适用版本：v0.1.0+1（提审首个版本）
+> 环境：Flutter 3.47.0 / Dart 3.13.0
+
+---
+
+## 一、版本号约定
+
+- `pubspec.yaml` 顶部 `version: 0.1.0+1` 中：
+  - `0.1.0` = 版本名（versionName，iOS CFBundleShortVersionString & Android versionName）
+  - `1` = 版本号（versionCode，iOS CFBundleVersion & Android versionCode）
+- 每次提审递增 `versionCode`，`versionName` 按产品节奏更新。
+
+```yaml
+# pubspec.yaml
+version: 0.1.0+1  # ← 改这里即可
+```
+
+构建后 Android / iOS 字段自动同步（由 Flutter Gradle / Xcode 插件读取）。
+
+---
+
+## 二、Android：生成 Release AAB
+
+### 2.1 准备签名密钥（首次）
+
+```bash
+# 在 android/app 目录下生成上传密钥（保存到安全位置，丢失无法更新应用）
+keytool -genkey -v -keystore android/app/upload-key.jks \
+  -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+```
+
+会提示输入：
+- keystore 密码
+- 你的姓名 / 组织等（填真实信息）
+- 密钥密码（可与 keystore 密码相同）
+
+### 2.2 配置 key.properties
+
+在 `android/` 下新建 `key.properties`（**不入 git**）：
+
+```properties
+storePassword=<你的 keystore 密码>
+keyPassword=<你的 key 密码>
+keyAlias=upload
+storeFile=app/upload-key.jks   # 相对 android/ 目录
+```
+
+将 `key.properties` 加入 `.gitignore`。
+
+### 2.3 配置 signingConfig
+
+修改 `android/app/build.gradle.kts`，在 `android {}` 块内 `signingConfigs` 加入 release 签名（替换「release 用 debug 签名」的占位）：
+
+```kotlin
+import java.util.Properties
+import java.io.FileInputStream
+
+// 顶部新增：读取 key.properties
+val keystoreProperties = Properties()
+val keystoreFile = rootProject.file("key.properties")
+if (keystoreFile.exists()) {
+    keystoreProperties.load(FileInputStream(keystoreFile))
+}
+
+android {
+    namespace = "com.styleme.app"
+    compileSdk = flutter.compileSdkVersion
+    ndkVersion = flutter.ndkVersion
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    // 新增：release 签名
+    signingConfigs {
+        create("release") {
+            keyAlias = keystoreProperties["keyAlias"] as String?
+            keyPassword = keystoreProperties["keyPassword"] as String?
+            storeFile = keystoreProperties["storeFile"]?.let { file(it) }
+            storePassword = keystoreProperties["storePassword"] as String?
+        }
+    }
+
+    defaultConfig {
+        applicationId = "com.styleme.app"
+        minSdk = flutter.minSdkVersion
+        targetSdk = flutter.targetSdkVersion
+        versionCode = flutter.versionCode
+        versionName = flutter.versionName
+    }
+
+    buildTypes {
+        release {
+            signingConfig = signingConfigs.getByName("release")
+            // 可选：缩减 / 混淆
+            isMinifyEnabled = false
+            isShrinkResources = false
+        }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
+}
+
+flutter {
+    source = "../.."
+}
+```
+
+### 2.4 构建命令
+
+```bash
+# 在项目根目录
+flutter clean
+flutter pub get
+
+# 构建 AAB（推荐上架格式）
+flutter build appbundle --release
+```
+
+### 2.5 产物位置
+
+```
+build/app/outputs/bundle/release/app-release.aab
+```
+
+> 该 AAB **未经 Google Play 签名**，需在 Play Console「应用签名」中启用 Play App Signing 后上传。
+
+### 2.6 本地安装测试（可选）
+
+```bash
+# 构建普通 APK（不通过 Play 商店安装时使用）
+flutter build apk --release --split-per-abi
+# 产物：build/app/outputs/flutter-apk/app-arm64-v8a-release.apk 等
+```
+
+---
+
+## 三、iOS：生成 Release IPA
+
+### 3.1 Xcode 签名配置
+
+1. 用 Xcode 打开 `ios/Runner.xcworkspace`（**注意是 workspace，不是 .xcodeproj**）。
+2. 左侧选 `Runner` → TARGETS Runner → Signing & Capabilities：
+   - 勾选 **Automatically manage signing**
+   - Team 选择你的 Apple Developer 团队
+   - Bundle Identifier 改为 `com.styleme.app`（与 Android 一致；首次可改为 `com.<你的域名>.styleme`）
+3. 修改 `ios/Runner/Info.plist` 中所有 `$(...)` 变量由 Xcode Build Settings 注入。
+
+### 3.2 隐私清单（PrivacyInfo.xcprivacy）
+
+iOS 17+ 上架要求 `PrivacyInfo.xcprivacy`。在 `ios/Runner/` 下创建：
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSPrivacyTracking</key>
+  <false/>
+  <key>NSPrivacyCollectedDataTypes</key>
+  <array/>
+  <key>NSPrivacyAccessedAPITypes</key>
+  <array>
+    <dict>
+      <key>NSPrivacyAccessedAPIType</key>
+      <string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
+      <key>NSPrivacyAccessedAPITypeReasons</key>
+      <array><string>C617.1</string></array>
+    </dict>
+    <dict>
+      <key>NSPrivacyAccessedAPIType</key>
+      <string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+      <key>NSPrivacyAccessedAPITypeReasons</key>
+      <array><string>CA92.1</string></array>
+    </dict>
+  </array>
+</dict>
+</plist>
+```
+
+Xcode 中添加：File → Add Files to "Runner" → 选此文件 → Target 勾选 Runner。
+
+### 3.3 构建命令
+
+```bash
+flutter clean
+flutter pub get
+flutter build ipa --release
+```
+
+### 3.4 产物位置
+
+```
+build/ios/ipa/styleme.ipa
+```
+
+上传到 App Store Connect（Xcode → Window → Organizer → Distribute App → App Store Connect）。
+
+---
+
+## 四、版本发版前最终自检
+
+| 项 | 命令 / 操作 | 期望 |
+| --- | --- | --- |
+| 静态分析 | `flutter analyze lib test` | No issues found! |
+| 全测 | `flutter test` | All tests passed! |
+| 离线红线 | 已含在 `flutter test` 中 | 通过 |
+| 真机冷启动 | 真机 `flutter run --release` 后杀冷启 | ≤ 3s（高端） |
+| 资源打包 | `flutter build appbundle --debug` 抽查 | 包含 `assets/notices/` |
+
+---
+
+## 五、提审资料清单
+
+- [ ] AAB / IPA 产物
+- [ ] 应用图标 1024×1024（`store_assets/icon_1024.png`）
+- [ ] 5 张关键截图（`store_assets/screenshot_*.png`，提审前**建议替换为真机截图**）
+- [ ] 隐私政策 URL（`docs/privacy_policy.html` 可上传到公司官网或 GitHub Pages）
+- [ ] 简短描述 + 完整描述（中文）
+- [ ] 关键词（iOS）
+- [ ] 类别：Android `LIFESTYLE`、iOS `Lifestyle`
+- [ ] 内容分级问卷（IARC）
+- [ ] 数据安全 / Privacy 标签（参考 `docs/final_code_review.md` 第六节）
+
+---
+
+## 六、构建问题排查
+
+| 现象 | 原因 | 解决 |
+| --- | --- | --- |
+| `flutter build` 卡在 `Running pub get` | pub.dev 不可达 | 设 `PUB_HOSTED_URL=https://pub.flutter-io.cn` |
+| gradle 下载失败 | services.gradle.org 不可达 | 改用 `android/gradle/wrapper/gradle-wrapper.properties` 中 `distributionUrl=https\://mirrors.cloud.tencent.com/gradle/...` |
+| 找不到 `upload-key.jks` | `key.properties` 路径错 | `storeFile=` 必须相对 `android/` 目录 |
+| iOS build 报 "No signing certificate" | Team 未选 / 证书失效 | Xcode → Runner → Signing & Capabilities 重新选 |
+| AAB 大小异常大 | 包含未压缩资源 | 跑 `flutter build appbundle --release --dart-define=...` 检查；考虑 `isShrinkResources = true` |
+
+---
+
+## 七、本机沙盒说明
+
+本仓库 Agent 沙盒内 `flutter build` 会触发 `D:\flutter\bin\cache` 下 stamp 文件写入，被腾讯电脑管家实时文件保护拦截（仅 agent 子进程受限，宿主机正常）。AAB / IPA 构建需在本机或构建机上执行。

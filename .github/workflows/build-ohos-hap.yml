@@ -1,0 +1,49 @@
+name: Build OHOS HAP
+
+# 在联网的 CI runner 上构建 OHOS HAP（本地沙盒缺 hvigor/ohpm/HarmonyOS SDK 且防火墙阻断华为下载，故放 CI）。
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'harmonyos/**'
+      - '.github/workflows/build-ohos-hap.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup HarmonyOS commandline-tools + SDK (API >= 12)
+        # 需联网访问 OpenHarmony 镜像（本机沙盒/防火墙环境无法完成，故放 CI）。
+        # 下述为通用骨架，首次运行请按官方文档校准下载地址与 API 版本：
+        #   官方：https://developer.huawei.com/consumer/cn/doc/harmonyos-guides-V5/ide-commandline-tools-V5
+        #   镜像（若官方被墙）：https://gitee.com/openharmony/commandline-tools
+        # 安装后用 sdkmgr/sdkmanager 拉取 HarmonyOS SDK（API 12+，需与 module.json5 deviceTypes 匹配）。
+        run: |
+          echo "TODO: install commandline-tools + HarmonyOS SDK (api>=12) from a reachable mirror"
+          # 示例（占位，需替换为实际可达地址）：
+          # curl -L <commandline-tools-url> -o ct.zip && unzip ct.zip -d "$HOME/commandline-tools"
+          # export PATH="$HOME/commandline-tools/bin:$PATH"
+          # ohpm config set registry https://ohpm.openharmony.cn/ohpm/
+          # sdkmanager "harmonyos:12:..."   # 安装 SDK（按需替换版本）
+
+      - name: Install dependencies & build HAP
+        working-directory: harmonyos
+        run: |
+          export PATH="$HOME/commandline-tools/bin:$PATH"
+          ohpm config set registry https://ohpm.openharmony.cn/ohpm/
+          ohpm install
+          hvigorw assembleHap --mode module -p product=default
+
+      - name: Upload HAP
+        uses: actions/upload-artifact@v4
+        with:
+          name: styleme-ohos-hap
+          path: harmonyos/**/build/**/*.hap

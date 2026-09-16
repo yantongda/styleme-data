@@ -1,0 +1,14 @@
+{
+  "name": "entry",
+  "version": "1.0.0",
+  "description": "StyleMe 主模块",
+  "main": "",
+  "author": "",
+  "license": "",
+  "dependencies": {
+    // 离线神经 TTS 引擎（VITS/Matcha/Kokoro 等），HAR 包名 sherpa_onnx（底层 libsherpa_onnx.so）。
+    // 版本须以 ohpm.openharmony.cn 实际发布版为准（GitHub 仓库 HAR 版本常领先于 ohpm 发布版）。
+    // 已核实中心仓最新发布版为 1.13.3（1.13.8 在 ohpm 不存在，会导致 ohpm install 失败）。
+    "sherpa_onnx": "1.13.3"
+  }
+}

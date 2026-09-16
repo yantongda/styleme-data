@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "StyleMe 纯本地 AI 穿搭助手"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "StyleMe 主入口"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "StyleMe 穿搭助手"
+    },
+    {
+      "name": "permission_camera_reason",
+      "value": "用于拍摄衣橱单品照片"
+    },
+    {
+      "name": "permission_microphone_reason",
+      "value": "用于本地语音交互（识别与播报）"
+    },
+    {
+      "name": "permission_media_reason",
+      "value": "用于从相册选择衣橱单品图片"
+    },
+    {
+      "name": "permission_reminder_reason",
+      "value": "用于临时位置归位提醒"
+    },
+    {
+      "name": "permission_internet_reason",
+      "value": "用于用户主动下载离线 TTS 模型（默认关闭、零网络；电商浏览开启时亦需）"
+    }
+  ]
+}

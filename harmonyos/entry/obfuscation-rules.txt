@@ -1,0 +1,5 @@
+# StyleMe 混淆规则
+-enable-property-obfuscation
+-enable-toplevel-obfuscation
+-keep-global-name
+-keep-property-name

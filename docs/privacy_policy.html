@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StyleMe 隐私政策</title>
+<style>
+  :root { color-scheme: light; }
+  body {
+    font-family: "PingFang SC", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+    max-width: 860px; margin: 0 auto; padding: 32px 20px 64px;
+    color: #2d2d2d; line-height: 1.75; background: #fafafa;
+  }
+  h1 { font-size: 26px; border-bottom: 2px solid #e88d9d; padding-bottom: 12px; }
+  h2 { font-size: 20px; margin-top: 36px; color: #b05a6d; }
+  p, li { font-size: 15px; }
+  .meta { color: #888; font-size: 13px; margin-top: -8px; }
+  .notice {
+    background: #fdf1f3; border-left: 4px solid #e88d9d; padding: 12px 16px;
+    border-radius: 6px; margin: 16px 0;
+  }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 14px; }
+  th, td { border: 1px solid #ddd; padding: 8px 10px; text-align: left; }
+  th { background: #f5e6ea; }
+  code { background: #f0f0f0; padding: 1px 5px; border-radius: 3px; font-size: 13px; }
+  a { color: #b05a6d; }
+</style>
+</head>
+<body>
+
+<h1>StyleMe 隐私政策</h1>
+<p class="meta">版本：1.0 ｜ 更新日期：2026-08-22</p>
+
+<p>感谢你使用 <strong>StyleMe</strong>（以下简称「本应用」）。本应用是一款<strong>纯本地</strong>的 AI 穿搭助手，你的信任与数据安全是我们最优先的考虑。本政策说明本应用如何处理你的数据。</p>
+
+<div class="notice">
+<strong>核心承诺：</strong>本应用的所有数据（你的档案、衣橱照片、语音记录、推荐记录、统计事件等）<strong>均只存储在你设备本地的加密数据库中（SQLCipher 加密），绝不上传任何服务器</strong>。本应用无后端、无账号体系、无广告 SDK、无第三方统计 SDK。
+</div>
+
+<h2>一、数据完全本地</h2>
+<ul>
+  <li><strong>存储位置：</strong>所有数据仅保存在设备应用沙盒目录内，并通过 SQLCipher 加密（数据库）与系统安全区（加密密钥：Android Keystore / iOS Keychain）双重保护。</li>
+  <li><strong>无服务器：</strong>本应用不部署任何后端服务器，你的任何数据都不会离开你的设备。</li>
+  <li><strong>卸载即删除：</strong>卸载应用后，设备上所有相关数据将被系统清除。</li>
+  <li><strong>模型本地化：</strong>AI 推荐、语音识别（onDevice 模式）、图像处理等全部在设备端完成，推理过程不产生网络请求。</li>
+</ul>
+
+<h2>二、无账号体系</h2>
+<p>本应用<strong>不需要注册或登录</strong>，不收集你的姓名、手机号、邮箱、身份证号等任何可用于识别个人身份的信息（PII）。</p>
+
+<h2>三、权限使用说明</h2>
+<p>本应用仅在功能需要时申请以下最小权限，并逐一向你说明用途；你可以在系统设置中随时撤销授权：</p>
+<table>
+  <tr><th>权限</th><th>用途</th><th>是否上传</th></tr>
+  <tr><td>相机（Android）/ 照片（iOS）</td><td>拍摄衣橱单品照片</td><td>否，仅保存在本机</td></tr>
+  <tr><td>相册读取</td><td>从相册选择单品照片</td><td>否，仅保存在本机</td></tr>
+  <tr><td>麦克风</td><td>本地语音交互（预留功能），识别在设备端完成</td><td>否</td></tr>
+  <tr><td>通知</td><td>临时位置归位提醒等本地通知</td><td>否，纯本地调度</td></tr>
+  <tr><td>网络（INTERNET）</td><td><strong>仅</strong>在你主动开启「电商推荐」时用于商品数据下载与匿名统计上报（见第四节）</td><td>仅匿名统计，见下文</td></tr>
+</table>
+
+<h2>四、电商推荐与匿名统计（可选功能，默认关闭）</h2>
+<div class="notice">
+<strong>电商推荐为可选功能，默认关闭。你不开启它，就永远不会产生任何网络请求。</strong>
+</div>
+<ul>
+  <li><strong>总开关：</strong>你可以在「设置 → 电商推荐」中随时开启或关闭。关闭后立即停止商品下载、展示/点击记录与匿名上报。</li>
+  <li><strong>商品数据下载：</strong>开启后，应用会从公开 CDN 下载商品推荐数据（仅下载，不上传）。</li>
+  <li><strong>匿名统计：</strong>仅当开启时，应用才会记录你在电商推荐中的<strong>展示 / 点击 / 跳转</strong>行为，并以匿名方式上报，用于优化推荐效果与结算广告费用。上报内容<strong>不包含任何个人身份信息与设备标识</strong>，仅含事件类型、商品标识、品类与时间戳。</li>
+  <li><strong>本地保留：</strong>关闭开关后，未上报的事件将停止上报并保留在本机，你可选择在「数据管理」中清除，或在重新开启后继续上报。</li>
+</ul>
+
+<h2>五、你的权利</h2>
+<ul>
+  <li><strong>随时关闭：</strong>你可随时在设置中关闭电商推荐，停止一切相关数据行为。</li>
+  <li><strong>清除数据：</strong>你可随时删除已下载的商品数据、统计事件记录（设置 → 电商推荐 → 数据管理）。</li>
+  <li><strong>删除全部数据：</strong>删除应用或清除应用数据即可删除设备上的全部本地数据。</li>
+  <li><strong>拒绝权限：</strong>你可以拒绝或撤销任何系统权限，本应用仍可正常使用核心功能。</li>
+</ul>
+
+<h2>六、儿童隐私</h2>
+<p>本应用不针对 14 周岁以下未成年人，也不收集任何儿童个人信息。</p>
+
+<h2>七、政策更新</h2>
+<p>如本政策发生变更，我们将在应用内设置页展示更新后的版本。重大变更会通过应用内提示告知。</p>
+
+<h2>八、联系我们</h2>
+<p>如你对本政策有任何疑问，请通过应用商店页面提供的开发者联系方式与我们联系。</p>
+
+</body>
+</html>

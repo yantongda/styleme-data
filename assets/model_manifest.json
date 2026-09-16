@@ -1,0 +1,40 @@
+{
+  "models": [
+    {
+      "model_type": "asr",
+      "id": "asr",
+      "name": "离线语音识别（sherpa-onnx）",
+      "description": "端侧中文流式语音转文字（Zipformer 14M），华为鸿蒙可用，零网络。",
+      "size_mb": 71,
+      "file_name": "sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23.tar.bz2",
+      "download_urls": [
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23.tar.bz2",
+        "https://hf-mirror.com/csukuangfj/sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23/resolve/main/sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23.tar.bz2"
+      ],
+      "md5": "",
+      "priority": 2,
+      "min_ram_gb": 0,
+      "quantization": "INT8",
+      "use_case": "离线中文语音识别（流式，按住说话）",
+      "archive_type": "tar.bz2"
+    },
+    {
+      "model_type": "tts",
+      "id": "tts",
+      "name": "自然语音合成（TTS·离线神经）",
+      "description": "端侧中文神经语音合成（VITS，sherpa-onnx），华为鸿蒙可用，零网络。模型未下载时自动回退系统原生合成。",
+      "size_mb": 45,
+      "file_name": "sherpa-onnx-vits-zh-ll.tar.bz2",
+      "download_urls": [
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-vits-zh-ll.tar.bz2",
+        "https://hf-mirror.com/csukuangfj/sherpa-onnx-vits-zh-ll/resolve/main/sherpa-onnx-vits-zh-ll.tar.bz2"
+      ],
+      "md5": "",
+      "priority": 2,
+      "min_ram_gb": 0,
+      "quantization": "INT8",
+      "use_case": "离线中文自然语音播报",
+      "archive_type": "tar.bz2"
+    }
+  ]
+}

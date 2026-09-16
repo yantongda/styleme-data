@@ -1,0 +1,2 @@
+# 趋势爬虫依赖：轻量，仅 requests
+requests>=2.31.0

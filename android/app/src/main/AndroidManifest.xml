@@ -1,0 +1,76 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 最小必要权限：相机（拍照）、麦克风（预留语音）、相册读取（选图） -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- 语音播报（TTS）音频通道控制：确保锁屏/静音场景下仍能出声；普通权限，
+         安装即授权，不会弹出运行时询问，也不涉及任何网络或隐私数据。 -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <!-- Android 12 及以下使用旧版存储读取权限（上限 SDK 32） -->
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+
+    <!-- Android 13+ 本地通知权限（临时位置归位提醒）；不赋予任何网络权限 -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!--
+      网络权限（唯一联网能力，用途最小化）：
+      仅当用户主动开启「电商推荐」总开关后才可能产生网络请求，且只有两类
+      已文档化 GET：
+        1) 商品数据下载（kEcommerceCatalogEndpoint，公开 CDN，仅下载不上传）；
+        2) 匿名展示/点击统计上报（kEcommerceReportEndpoint，载荷无 PII/设备标识）。
+      默认端点均为空 —— 未配置前应用零网络。绝不用于上传用户数据，
+      不申请 ACCESS_NETWORK_STATE / CHANGE_WIFI_STATE 等附加权限。
+    -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application
+        android:label="StyleMe"
+        android:name="${applicationName}"
+        android:icon="@mipmap/ic_launcher">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:theme="@style/LaunchTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:windowSoftInputMode="adjustResize">
+            <meta-data
+                android:name="io.flutter.embedding.android.NormalTheme"
+                android:resource="@style/NormalTheme" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- 通过系统「分享 / 打开方式」导入模型文件（华为鸿蒙等：在文件管理器
+                 中分享 GGUF 等模型到 StyleMe）。VIEW 处理「打开方式」，SEND 处理
+                 「分享」；mimeType */* 兼容各类模型扩展名。零网络，仅本地接收。 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+        <meta-data
+            android:name="flutterEmbedding"
+            android:value="2" />
+    </application>
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.PROCESS_TEXT" />
+            <data android:mimeType="text/plain" />
+        </intent>
+    </queries>
+</manifest>

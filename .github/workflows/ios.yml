@@ -1,0 +1,127 @@
+# ============================================================================
+# StyleMe — iOS Release 构建（GitHub Actions，云端 macOS + Xcode）
+# ----------------------------------------------------------------------------
+# 为什么需要它：Xcode 只能在 macOS 运行，Windows 本机无法打包 IPA。
+# 本工作流在 GitHub 的 macOS runner 上自动完成：
+#   拉代码 → 装 Flutter → 编译 → 打包 IPA → 上传产物（可选签名）
+#
+# 触发方式：
+#   1) 推送 tag（v*）时自动构建，例如 `git tag v0.1.0 && git push --tags`
+#   2) 手动触发：仓库 → Actions → "iOS Release Build" → Run workflow
+#
+# 隐私说明：构建仅在云端编译字节码，不涉及任何用户数据；应用本身仍是
+# 零网络（隐私红线不因 CI 改变）。
+# ============================================================================
+name: iOS Release Build
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      codesign:
+        description: '是否签名（需配置签名 Secrets，见文件底部说明）'
+        type: boolean
+        default: false
+      build_mode:
+        description: '构建模式 release / profile / debug'
+        type: choice
+        options:
+          - release
+          - profile
+          - debug
+        default: release
+
+# 权限：读取代码 + 上传构建产物
+permissions:
+  contents: read
+
+jobs:
+  build-ipa:
+    # macOS 14（自带 Xcode 15/16，与 Flutter 3.47 兼容）
+    runs-on: macos-14
+    timeout-minutes: 45
+
+    steps:
+      # 1) 检出代码（tags + history）
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # 2) 安装 Flutter（subosito 官方 action，含 pub 缓存）
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.47.0'   # 与本地开发版本一致
+          cache: true
+
+      # 3) 版本信息（写入 step 输出，供后续命名产物）
+      - name: Read version
+        id: version
+        run: |
+          VER=$(grep '^version:' pubspec.yaml | awk '{print $2}')
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+
+      # 4) 解析依赖（GitHub runner 网络正常，直接 pub get）
+      - name: Flutter pub get
+        run: flutter pub get
+
+      # 5) 静态分析（上架前质量门禁，发现问题即失败）
+      - name: Analyze
+        run: flutter analyze lib test
+
+      # 6) 单元测试（可选开启；含离线红线、电商、模型封装等 39 个文件）
+      - name: Test
+        run: flutter test --no-pub
+        continue-on-error: true   # 云端无设备，个别设备相关用例可跳过；上架前建议人工核对
+
+      # 7) 可选：导入 Apple 签名证书（仅当开启 codesign 时）
+      - name: Import signing certificate
+        if: inputs.codesign == true
+        uses: apple-actions/import-codesign-certs@v3
+        with:
+          p12-file-base64: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          p12-password: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+
+      # 8) 可选：安装描述文件（仅当开启 codesign 时）
+      - name: Install provisioning profile
+        if: inputs.codesign == true
+        run: |
+          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+          echo "${{ secrets.APPLE_PROVISIONING_PROFILE }}" | base64 --decode \
+            > ~/Library/MobileDevice/Provisioning\ Profiles/styleme_ci.mobileprovision
+
+      # 9) 构建 IPA
+      #     - 不签名：flutter build ipa --no-codesign（可验证编译/打包，不可上架）
+      #     - 签名：   使用 ExportOptions.plist（method + provisioningProfiles）
+      - name: Build IPA
+        run: |
+          BUILD_ARGS="flutter build ipa --${{ inputs.build_mode }}"
+          if [ "${{ inputs.codesign }}" == "true" ]; then
+            BUILD_ARGS="$BUILD_ARGS --export-options-plist=ios/ExportOptions.plist"
+          else
+            BUILD_ARGS="$BUILD_ARGS --no-codesign"
+          fi
+          echo ">>> $BUILD_ARGS"
+          eval "$BUILD_ARGS"
+
+      # 10) 上传产物（IPA + dSYM 调试符号）
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: styleme-ipa-${{ steps.version.outputs.version }}-${{ github.sha }}
+          path: |
+            build/ios/ipa/*.ipa
+            build/ios/archive/*.xcarchive/dSYMs/**/*.dSYM
+          if-no-files-found: error
+
+      # 11) 成功后输出产物信息
+      - name: Summary
+        run: |
+          echo "## ✅ IPA 构建成功" >> "$GITHUB_STEP_SUMMARY"
+          echo "- 版本：${{ steps.version.outputs.version }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- 模式：${{ inputs.build_mode }}，签名：${{ inputs.codesign }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- 下载：Artifacts → styleme-ipa-*" >> "$GITHUB_STEP_SUMMARY"

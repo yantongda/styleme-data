@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-08-21T06:00:00Z",
+  "products": [
+    {
+      "id": "p10001",
+      "title": "雾霾蓝圆领针织衫",
+      "brand": "示例品牌 A",
+      "category": "top",
+      "price": 299.0,
+      "image_url": "https://cdn.jsdelivr.net/gh/<yantongda>/styleme-data@main/products/images/p10001.jpg",
+      "product_url": "",
+      "tags": ["针织", "通勤", "秋"]
+    },
+    {
+      "id": "p10002",
+      "title": "高腰直筒羊毛西裤",
+      "brand": "示例品牌 B",
+      "category": "bottom",
+      "price": 459.0,
+      "image_url": "https://cdn.jsdelivr.net/gh/<yantongda>/styleme-data@main/products/images/p10002.jpg",
+      "product_url": "",
+      "tags": ["通勤", "羊毛"]
+    }
+  ]
+}

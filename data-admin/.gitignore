@@ -1,0 +1,19 @@
+# Node / 前端
+admin/node_modules/
+admin/dist/
+admin/.env.local
+admin/.env.production
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# 密钥（绝不入库）
+*.pem
+*.key
+.env
+
+# 系统
+.DS_Store
+Thumbs.db

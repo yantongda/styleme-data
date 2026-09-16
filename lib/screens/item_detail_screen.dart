@@ -1,0 +1,665 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../core/constants.dart';
+import '../models/location_history.dart';
+import '../models/wardrobe_item.dart';
+import '../providers/location_history_provider.dart';
+import '../providers/wardrobe_provider.dart';
+import '../services/location_service.dart';
+
+/// 单品详情：大图 + 全部属性标签 + 存放位置 + 穿着/洗涤次数。
+///
+/// 支持：编辑（进入编辑页）、删除（连图清理）、标记丢失 / 找回、次数 +1。
+class ItemDetailScreen extends ConsumerWidget {
+  final String id;
+
+  const ItemDetailScreen({super.key, required this.id});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AsyncValue<List<WardrobeItem>> items = ref.watch(wardrobeProvider);
+
+    return items.when(
+      loading: () => Scaffold(
+        appBar: AppBar(),
+        body: const Center(child: CircularProgressIndicator()),
+      ),
+      error: (Object error, _) => Scaffold(
+        appBar: AppBar(),
+        body: Center(child: Text('加载失败：$error')),
+      ),
+      data: (List<WardrobeItem> list) {
+        WardrobeItem? item;
+        for (final WardrobeItem e in list) {
+          if (e.id == id) {
+            item = e;
+            break;
+          }
+        }
+
+        return Scaffold(
+          appBar: AppBar(
+            title: item == null ? const Text('单品') : Text(item.name.isEmpty ? '未命名单品' : item.name),
+            actions: item == null
+                ? null
+                : <Widget>[
+                    IconButton(
+                      icon: const Icon(Icons.edit_outlined),
+                      tooltip: '编辑',
+                      onPressed: () => context.push('/edit/${item!.id}'),
+                    ),
+                  ],
+          ),
+          body: item == null
+              ? const Center(child: Text('未找到该单品'))
+              : _DetailBody(item: item),
+        );
+      },
+    );
+  }
+}
+
+/// 详情主体（独立 widget，便于在 item 非空后安全使用 ! 断言）。
+class _DetailBody extends ConsumerWidget {
+  final WardrobeItem item;
+
+  const _DetailBody({required this.item});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ThemeData theme = Theme.of(context);
+    final String? image = item.imagePath.isNotEmpty
+        ? item.imagePath
+        : (item.thumbPath.isNotEmpty ? item.thumbPath : null);
+
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          // 大图（解码降采样到 1080px 宽，避免 4000px 原图占满内存）。
+          if (image != null)
+            Image.file(
+              File(image),
+              width: double.infinity,
+              height: 320,
+              fit: BoxFit.cover,
+              cacheWidth: 1080,
+              errorBuilder: (_, __, ___) => _placeholder(theme),
+            )
+          else
+            _placeholder(theme),
+
+          // 丢失横幅。
+          if (!item.isActive)
+            Container(
+              width: double.infinity,
+              color: theme.colorScheme.errorContainer,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              child: Text(
+                '该单品已标记为丢失',
+                style: TextStyle(
+                  color: theme.colorScheme.onErrorContainer,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  item.name.isEmpty ? '未命名单品' : item.name,
+                  style: theme.textTheme.headlineSmall,
+                ),
+                const SizedBox(height: 8),
+                _attributeTags(theme),
+                const SizedBox(height: 20),
+                _storageCard(context, theme, ref),
+                const SizedBox(height: 12),
+                _countsCard(theme, ref),
+                const SizedBox(height: 12),
+                _locationActionsCard(context, theme, ref),
+                const SizedBox(height: 12),
+                _historyCard(theme, ref),
+                const SizedBox(height: 24),
+                _actionButtons(context, theme, ref),
+                const SizedBox(height: 24),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // -------- 属性标签 --------
+
+  Widget _attributeTags(ThemeData theme) {
+    final List<Widget> tags = <Widget>[
+      _tag(theme, categoryLabel(item.category), icon: Icons.category_outlined),
+      if (item.subcategory.isNotEmpty)
+        _tag(theme, subcategoryLabel(item.category, item.subcategory)),
+      if (item.color.isNotEmpty)
+        _colorTag(theme, item.color, item.colorHex),
+      if (item.material.isNotEmpty) _tag(theme, item.material),
+      if (item.fit.isNotEmpty) _tag(theme, fitLabel(item.fit)),
+      if (item.pattern.isNotEmpty) _tag(theme, patternLabel(item.pattern)),
+      if (item.season.isNotEmpty) _tag(theme, seasonLabel(item.season)),
+    ];
+
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: tags,
+    );
+  }
+
+  Widget _tag(ThemeData theme, String text, {IconData? icon}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.secondaryContainer,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          if (icon != null) ...<Widget>[
+            Icon(icon, size: 14, color: theme.colorScheme.onSecondaryContainer),
+            const SizedBox(width: 4),
+          ],
+          Text(
+            text,
+            style: TextStyle(
+              fontSize: 12,
+              color: theme.colorScheme.onSecondaryContainer,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 颜色标签：色板圆点 + 名称。
+  Widget _colorTag(ThemeData theme, String name, String hex) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.secondaryContainer,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Container(
+            width: 12,
+            height: 12,
+            decoration: BoxDecoration(
+              color: _hexToColor(hex),
+              shape: BoxShape.circle,
+              border: Border.all(color: theme.colorScheme.outlineVariant),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Text(
+            name,
+            style: TextStyle(
+              fontSize: 12,
+              color: theme.colorScheme.onSecondaryContainer,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // -------- 存放位置 --------
+
+  Widget _storageCard(BuildContext context, ThemeData theme, WidgetRef ref) {
+    final String path = item.storagePath;
+    final bool inLaundry = _isPendingWash(ref);
+    final bool inTemporary = _isTemporary(ref);
+    final String statusHint = inLaundry
+        ? '（待洗衣）'
+        : (inTemporary ? '（临时位置）' : '');
+    return Card(
+      elevation: 0,
+      color: theme.colorScheme.surfaceContainerHighest,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: <Widget>[
+            Icon(
+              inLaundry
+                  ? Icons.local_laundry_service_outlined
+                  : (inTemporary
+                      ? Icons.park_outlined
+                      : Icons.inventory_2_outlined),
+              color: theme.colorScheme.primary,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  const Text(
+                    '当前位置',
+                    style: TextStyle(fontSize: 12, color: Colors.grey),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    path.isEmpty ? '未设置' : '$path$statusHint',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ],
+              ),
+            ),
+            // 归位按钮（临时位置 / 洗衣篮时显示）。
+            if (inLaundry || inTemporary)
+              IconButton(
+                icon: const Icon(Icons.restore_outlined),
+                tooltip: inLaundry ? '归位' : '归位（恢复原位置）',
+                onPressed: () => _restoreLocation(context, ref, theme),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 是否为「待洗衣」（最新历史为洗后归位且 note=待洗衣）。
+  bool _isPendingWash(WidgetRef ref) {
+    final List<LocationHistory>? hist =
+        ref.watch(locationHistoryProvider(item.id)).value;
+    final LocationHistory? latest =
+        hist == null || hist.isEmpty ? null : hist.first;
+    return latest != null &&
+        latest.changeType == LocationChangeType.washReturn &&
+        latest.note == '待洗衣';
+  }
+
+  /// 是否为「临时位置」（最新历史为 temporary 且去向非常规）。
+  bool _isTemporary(WidgetRef ref) {
+    final List<LocationHistory>? hist =
+        ref.watch(locationHistoryProvider(item.id)).value;
+    final LocationHistory? latest =
+        hist == null || hist.isEmpty ? null : hist.first;
+    return latest != null &&
+        latest.changeType == LocationChangeType.temporary &&
+        latest.toZoneId.isEmpty;
+  }
+
+  /// 归位：恢复到最近一次非临时/非洗衣篮位置。
+  Future<void> _restoreLocation(
+    BuildContext context,
+    WidgetRef ref,
+    ThemeData theme,
+  ) async {
+    final bool ok = await LocationService.instance.restoreFromTemporary(item);
+    if (!ok) return;
+    // 刷新单品（位置字段已更新）与历史。
+    ref.invalidate(wardrobeProvider);
+    ref.invalidate(locationHistoryProvider(item.id));
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('已归位')),
+      );
+    }
+  }
+
+  // -------- 位置操作（临时位置 / 洗衣篮） --------
+
+  Widget _locationActionsCard(
+    BuildContext context,
+    ThemeData theme,
+    WidgetRef ref,
+  ) {
+    return Card(
+      elevation: 0,
+      color: theme.colorScheme.surfaceContainerHighest,
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: Row(
+          children: <Widget>[
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () => _showTemporaryPlaceSheet(context, theme, ref),
+                icon: const Icon(Icons.park_outlined, size: 18),
+                label: const Text('临时位置'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () async {
+                  await LocationService.instance.addToLaundryBasket(item);
+                  ref.invalidate(wardrobeProvider);
+                  ref.invalidate(locationHistoryProvider(item.id));
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('已放入洗衣篮，洗好说“衣服洗好了”')),
+                    );
+                  }
+                },
+                icon: const Icon(Icons.local_laundry_service_outlined, size: 18),
+                label: const Text('放入洗衣篮'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 临时位置输入：说/输入位置名（如「沙发」）。
+  Future<void> _showTemporaryPlaceSheet(
+    BuildContext context,
+    ThemeData theme,
+    WidgetRef ref,
+  ) async {
+    final TextEditingController ctrl = TextEditingController();
+    final String? place = await showDialog<String>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: const Text('临时位置'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            const Text('标记为临时位置，之后可说“归位了”恢复原位置'),
+            const SizedBox(height: 12),
+            TextField(
+              controller: ctrl,
+              autofocus: true,
+              decoration: const InputDecoration(
+                labelText: '位置名称',
+                hintText: '如：沙发 / 阳台 / 床上',
+                isDense: true,
+              ),
+            ),
+          ],
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.pop(dialogContext, ctrl.text.trim()),
+            child: const Text('标记'),
+          ),
+        ],
+      ),
+    );
+    if (place == null || place.isEmpty) return;
+    await LocationService.instance.placeTemporary(
+      item,
+      placeName: place,
+    );
+    ref.invalidate(wardrobeProvider);
+    ref.invalidate(locationHistoryProvider(item.id));
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('已标记为临时位置「$place」，记得归位')),
+      );
+    }
+  }
+
+  // -------- 位置历史时间线 --------
+
+  Widget _historyCard(ThemeData theme, WidgetRef ref) {
+    final AsyncValue<List<LocationHistory>> history =
+        ref.watch(locationHistoryProvider(item.id));
+    return Card(
+      elevation: 0,
+      color: theme.colorScheme.surfaceContainerHighest,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Icon(Icons.history, size: 18, color: theme.colorScheme.primary),
+                const SizedBox(width: 8),
+                const Text(
+                  '位置历史',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                const Spacer(),
+                Text(
+                  '找不到衣服？看最近在哪',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            history.when(
+              loading: () => const Padding(
+                padding: EdgeInsets.symmetric(vertical: 8),
+                child: Center(
+                  child: SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                ),
+              ),
+              error: (Object e, _) => Text(
+                '加载失败：$e',
+                style: theme.textTheme.bodySmall,
+              ),
+              data: (List<LocationHistory> list) {
+                if (list.isEmpty) {
+                  return Text(
+                    '暂无位置变更记录',
+                    style: theme.textTheme.bodySmall,
+                  );
+                }
+                return Column(
+                  children: <Widget>[
+                    for (int i = 0; i < list.length; i++)
+                      _historyTile(theme, list[i], isLatest: i == 0),
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _historyTile(ThemeData theme, LocationHistory h,
+      {required bool isLatest}) {
+    final String typeLabel = LocationChangeType.label(h.changeType);
+    final String note = h.note.isEmpty ? '' : ' · ${h.note}';
+    final String date = _formatDate(h.changedAt);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Icon(
+              isLatest
+                  ? Icons.radio_button_checked
+                  : Icons.radio_button_off,
+              size: 14,
+              color: isLatest
+                  ? theme.colorScheme.primary
+                  : theme.colorScheme.outline,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  '$date · $typeLabel$note',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontWeight: isLatest ? FontWeight.w600 : null,
+                  ),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  h.describe(),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 格式化时间（yyyy-MM-dd HH:mm）。
+  String _formatDate(DateTime t) {
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${t.year}-${two(t.month)}-${two(t.day)} ${two(t.hour)}:${two(t.minute)}';
+  }
+
+  // -------- 穿着 / 洗涤次数 --------
+
+  Widget _countsCard(ThemeData theme, WidgetRef ref) {
+    return Card(
+      elevation: 0,
+      color: theme.colorScheme.surfaceContainerHighest,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        child: Row(
+          children: <Widget>[
+            Expanded(child: _countItem(theme, Icons.checkroom, '穿着', item.wearCount, ref)),
+            Container(
+              width: 1,
+              height: 36,
+              color: theme.colorScheme.outlineVariant,
+            ),
+            Expanded(child: _countItem(theme, Icons.local_laundry_service_outlined, '洗涤', item.washCount, ref)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _countItem(
+      ThemeData theme, IconData icon, String label, int count, WidgetRef ref) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: <Widget>[
+        Icon(icon, size: 18, color: theme.colorScheme.primary),
+        const SizedBox(width: 6),
+        Text('$label $count 次'),
+        IconButton(
+          icon: const Icon(Icons.add_circle_outline, size: 20),
+          tooltip: '$label +1',
+          visualDensity: VisualDensity.compact,
+          onPressed: () {
+            final WardrobeItem updated = label == '穿着'
+                ? item.copyWith(wearCount: item.wearCount + 1)
+                : item.copyWith(washCount: item.washCount + 1);
+            ref.read(wardrobeProvider.notifier).saveItem(updated);
+          },
+        ),
+      ],
+    );
+  }
+
+  // -------- 操作按钮 --------
+
+  Widget _actionButtons(BuildContext context, ThemeData theme, WidgetRef ref) {
+    return Row(
+      children: <Widget>[
+        Expanded(
+          child: OutlinedButton.icon(
+            onPressed: () => ref
+                .read(wardrobeProvider.notifier)
+                .saveItem(item.copyWith(isActive: !item.isActive)),
+            icon: Icon(
+              item.isActive
+                  ? Icons.visibility_off_outlined
+                  : Icons.visibility_outlined,
+            ),
+            label: Text(item.isActive ? '标记丢失' : '标记找回'),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: FilledButton.icon(
+            onPressed: () => context.push('/edit/${item.id}'),
+            icon: const Icon(Icons.edit_outlined),
+            label: const Text('编辑'),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: theme.colorScheme.error,
+            ),
+            onPressed: () => _confirmDelete(context, ref),
+            icon: const Icon(Icons.delete_outline),
+            label: const Text('删除'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
+    final ThemeData theme = Theme.of(context);
+    final bool? ok = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext c) => AlertDialog(
+        title: const Text('删除单品'),
+        content: const Text('确定从本地衣橱删除该单品吗？相关图片也会一并删除，此操作不可恢复。'),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: theme.colorScheme.error,
+            ),
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await ref.read(wardrobeProvider.notifier).removeWithImages(item);
+      if (context.mounted) context.pop();
+    }
+  }
+
+  // -------- 工具 --------
+
+  Widget _placeholder(ThemeData theme) {
+    return Container(
+      width: double.infinity,
+      height: 260,
+      color: theme.colorScheme.surfaceContainerHighest,
+      child: const Center(child: Icon(Icons.checkroom_outlined, size: 48)),
+    );
+  }
+
+  Color _hexToColor(String hex) {
+    final String cleaned = hex.replaceFirst('#', '');
+    final int? value = int.tryParse(cleaned, radix: 16);
+    if (value == null) return Colors.grey;
+    return Color(0xFF000000 | value);
+  }
+}

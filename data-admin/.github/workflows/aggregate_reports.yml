@@ -1,0 +1,76 @@
+name: Aggregate Reports
+
+# 每月 1 日 02:00 UTC 聚合 reports/inbox 中的匿名上报，生成月度汇总
+on:
+  schedule:
+    - cron: '0 2 1 * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  aggregate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Aggregate anonymous reports
+        run: |
+          python - <<'EOF'
+          import json, os, glob
+          from collections import defaultdict
+
+          inbox = 'reports/inbox'
+          out_dir = 'reports/aggregate'
+          os.makedirs(out_dir, exist_ok=True)
+
+          if not os.path.isdir(inbox):
+              print('No inbox directory, skip')
+              raise SystemExit(0)
+
+          files = glob.glob(os.path.join(inbox, '*.json'))
+          if not files:
+              print('No report files, skip')
+              raise SystemExit(0)
+
+          agg = {
+              'month': os.environ.get('MONTH', ''),
+              'device_categories': defaultdict(int),
+              'category_prefs': defaultdict(int),
+              'event_count': 0,
+          }
+          for f in files:
+              try:
+                  with open(f, encoding='utf-8') as fp:
+                      data = json.load(fp)
+                  agg['event_count'] += int(data.get('event_count', 0))
+                  for k, v in data.get('device_categories', {}).items():
+                      agg['device_categories'][k] += int(v)
+                  for k, v in data.get('category_prefs', {}).items():
+                      agg['category_prefs'][k] += int(v)
+              except Exception:
+                  continue
+
+          out = os.path.join(out_dir, 'monthly_summary.json')
+          with open(out, 'w', encoding='utf-8') as fp:
+              json.dump(dict(agg), fp, ensure_ascii=False, indent=2)
+          print('Aggregated to', out)
+          EOF
+
+      - name: Commit summary
+        run: |
+          git config user.name 'styleme-bot'
+          git config user.email 'bot@styleme.local'
+          git add reports/aggregate/
+          git add -u reports/inbox/
+          if git diff --cached --quiet; then
+            echo 'No report changes'
+          else
+            git commit -m "chore(reports): monthly aggregation $(date +%Y-%m)"
+            git push
+          fi

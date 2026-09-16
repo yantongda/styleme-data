@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "description": "StyleMe 匿名上报 schema（默认关闭，由 APP 电商推荐开关控制；不包含任何个人身份信息）",
+  "note": "字段设计遵循数据最小化：无账号、无设备ID、无位置、无时间戳精确值。仅聚合计数。",
+  "event": {
+    "event_type": "string | 枚举: view / click / jump",
+    "product_id": "string",
+    "product_category": "string",
+    "device_category": "string | 枚举: phone_low / phone_mid / phone_high / tablet",
+    "occurred_week": "string | 格式 YYYY-Www（周粒度，不用精确时间）"
+  },
+  "batch": {
+    "event_count": "number | 本批事件数",
+    "category_prefs": "object | { top: 12, bottom: 8, ... } 品类浏览计数（周聚合）",
+    "device_categories": "object | { phone_mid: 30, ... } 设备类别计数"
+  },
+  "示例": {
+    "event_count": 41,
+    "device_categories": { "phone_mid": 35, "phone_high": 6 },
+    "category_prefs": { "top": 18, "bottom": 12, "outer": 7, "shoes": 4 }
+  }
+}

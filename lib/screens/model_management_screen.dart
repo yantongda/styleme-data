@@ -1,0 +1,961 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
+
+import '../core/device_utils.dart';
+import '../core/model_manager.dart';
+import '../core/model_path_store.dart';
+import '../providers/model_provider.dart';
+import '../services/model_manifest_service.dart';
+import '../services/model_scan_service.dart';
+
+/// 模型管理页：查看 / 下载 / 使用 / 删除预置模型，支持分组、一键下载推荐、
+/// 批量进度与已用空间展示。
+///
+/// 分组：
+/// - 主模型（LLM）；
+/// - 辅助模型（图像识别 / 分割 / 声纹 / 扩散）；
+/// - 语音模型（离线 ASR / 自然 TTS，系统原生无需下载）。
+///
+/// 顶部「一键下载推荐」按设备内存自动勾选 priority ≤ 2 的模型批量下载。
+class ModelManagementScreen extends ConsumerStatefulWidget {
+  /// 首次引导「立即下载」时传入 true，进入后自动开始下载推荐模型。
+  final bool autoDownload;
+
+  const ModelManagementScreen({super.key, this.autoDownload = false});
+
+  @override
+  ConsumerState<ModelManagementScreen> createState() =>
+      _ModelManagementScreenState();
+}
+
+class _ModelManagementScreenState extends ConsumerState<ModelManagementScreen> {
+  bool _autoKicked = false;
+
+  // ---- 本地模型扫描 / 手动加载 ----
+  bool _scanning = false;
+  bool _loading = false;
+  List<ScannedModelFile> _scanned = const <ScannedModelFile>[];
+  final TextEditingController _pathController = TextEditingController();
+
+  @override
+  void dispose() {
+    _pathController.dispose();
+    super.dispose();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    // 延迟到首帧后触发自动下载，确保 manifest 已开始拉取。
+    if (widget.autoDownload) {
+      Future<void>.delayed(const Duration(milliseconds: 300), _maybeAutoDownload);
+    }
+    // 进入即自动扫描本地模型（P1-6：免去手动触发）。
+    Future<void>.delayed(const Duration(milliseconds: 200), () {
+      if (mounted) _scanDevice();
+    });
+  }
+
+  Future<void> _maybeAutoDownload() async {
+    if (_autoKicked) return;
+    _autoKicked = true;
+    final ModelProvider mp = ref.read(modelProvider);
+    // 等待清单就绪（已在 initState 前由 Provider 启动加载）。
+    for (int i = 0; i < 20 && mp.models.isEmpty && mp.manifestError == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    }
+    if (!mounted) return;
+    if (mp.recommendedModels.isNotEmpty) {
+      await mp.startBatchDownload();
+    } else {
+      final ModelInfo? rec =
+          ModelManifestService.instance.pickRecommended(mp.models);
+      if (rec != null && !mp.isDownloaded(rec) &&
+          mp.statusOf(rec.id) != ModelDownloadStatus.downloading) {
+        await mp.startDownload(rec);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ModelProvider mp = ref.watch(modelProvider);
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('模型管理'), actions: <Widget>[
+        IconButton(
+          icon: const Icon(Icons.refresh),
+          tooltip: '刷新列表',
+          onPressed: () => mp.loadManifest(force: true),
+        ),
+      ]),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: <Widget>[
+          _buildNoticeCard(theme, mp),
+          const SizedBox(height: 16),
+          // 本地模型扫描与手动加载（离线 .gguf/.tflite/.onnx 一键加载）。
+          _buildLocalScanCard(theme),
+          const SizedBox(height: 16),
+          if (mp.batchActive) _buildBatchCard(theme, mp),
+          if (mp.batchActive) const SizedBox(height: 16),
+          _buildRamCard(theme, mp),
+          const SizedBox(height: 16),
+          _buildSpaceCard(theme, mp),
+          const SizedBox(height: 16),
+          _buildGroupedList(theme, mp),
+        ],
+      ),
+    );
+  }
+
+  // ==================== 本地模型扫描与加载 ====================
+
+  /// 扫描手机常见目录中的模型文件（委托 [ModelScanService]，零网络）。
+  ///
+  /// 扩展目录（Download / Download/Model / Documents / App 沙盒 / 存储根一级等）、
+  /// 递归深度 3、按大小降序、含文件名 / 大小 / 修改时间，详见服务实现。
+  Future<void> _scanDevice() async {
+    if (_scanning) return;
+    setState(() {
+      _scanning = true;
+      _scanned = const <ScannedModelFile>[];
+    });
+    try {
+      final List<ScannedModelFile> found =
+          await ModelScanService.instance.scanForModels();
+      if (mounted) {
+        setState(() {
+          _scanning = false;
+          _scanned = found;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _scanning = false);
+    }
+  }
+
+  /// 校验并加载指定路径的模型文件（写入路径配置 + 尝试后端加载）。
+  Future<void> _loadPath(String path, ModelType type) async {
+    if (_loading) return;
+    final File f = File(path);
+    if (!await f.exists()) {
+      _toast('文件不存在：$path');
+      return;
+    }
+    final int size;
+    try {
+      size = await f.length();
+    } catch (_) {
+      _toast('无法读取文件（可能被其他应用占用或无权限）');
+      return;
+    }
+    if (size < 1024 * 1024) {
+      _toast('文件过小（${(size / 1024).round()} KB），可能不是有效模型');
+      return;
+    }
+    setState(() => _loading = true);
+    try {
+      // 1) 写入自定义路径（后续 runInference 直接用该路径）。
+      await ModelPathStore.instance.setPath(type, path);
+      // 2) 尝试用统一后端加载（llama.cpp / 文件校验）。
+      final bool ok = await ModelManager.instance.loadModel(type, path);
+      _toast(ok
+          ? '已加载：${p.basename(path)}'
+          : '加载未完成：文件已登记，后端可能暂未接入该类型');
+    } catch (e) {
+      _toast('加载失败：$e');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _loadScanned(ScannedModelFile m) => _loadPath(m.path, m.type);
+
+  void _loadManualPath() {
+    final String t = _pathController.text.trim();
+    if (t.isEmpty) {
+      _toast('请输入模型文件完整路径');
+      return;
+    }
+    final String ext = p.extension(t).toLowerCase();
+    final ModelType? type = ModelScanService.typeOfExt(ext);
+    if (type == null) {
+      _toast('暂不支持该扩展名（支持 .gguf/.tflite/.onnx/.bin）');
+      return;
+    }
+    _loadPath(t, type);
+  }
+
+  void _toast(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  Widget _buildLocalScanCard(ThemeData theme) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Icon(Icons.folder_open_outlined, color: theme.colorScheme.primary),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text('本地模型扫描与加载',
+                      style: theme.textTheme.titleMedium),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '自动扫描手机 Download / Documents / App 模型目录中的模型文件'
+              '（GGUF/TFLite/ONNX），发现后直接点按加载，无需联网下载。',
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: _scanning ? null : _scanDevice,
+                    icon: _scanning
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.search),
+                    label: Text(_scanning ? '扫描中…' : '扫描手机中的模型'),
+                  ),
+                ),
+              ],
+            ),
+            if (_scanned.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 6),
+              Text(
+                '发现 ${_scanned.length} 个模型文件（点按加载）：',
+                style: theme.textTheme.bodySmall,
+              ),
+              for (final ScannedModelFile m in _scanned)
+                Card(
+                  margin: const EdgeInsets.only(top: 6),
+                  color: theme.colorScheme.surfaceContainerHighest,
+                  child: ListTile(
+                    dense: true,
+                    leading: Icon(Icons.smart_toy_outlined,
+                        color: theme.colorScheme.primary),
+                    title: Text(m.fileName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 13)),
+                    subtitle: Text(
+                      '${m.typeLabel} · ${m.sizeLabel}'
+                      '${m.modifiedLabel.isNotEmpty ? ' · ${m.modifiedLabel}' : ''}',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    trailing: m.loaded
+                        ? const Text('已加载',
+                            style: TextStyle(fontSize: 12, color: Colors.green))
+                        : _loading
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : TextButton(
+                                onPressed: () => _loadScanned(m),
+                                child: const Text('加载'),
+                              ),
+                  ),
+                ),
+            ] else if (!_scanning)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  '尚未扫描到模型。常见位置：手机「下载」目录、App 模型目录。',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            // 高级：手动输入路径（默认收起，避免遮挡主流程）。
+            const SizedBox(height: 8),
+            Theme(
+              data: theme.copyWith(dividerColor: Colors.transparent),
+              child: ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: Text('高级：手动输入模型路径',
+                    style: theme.textTheme.labelMedium),
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: TextField(
+                          controller: _pathController,
+                          decoration: const InputDecoration(
+                            hintText: '手动输入模型文件完整路径',
+                            isDense: true,
+                            border: OutlineInputBorder(),
+                          ),
+                          textInputAction: TextInputAction.done,
+                          onSubmitted: (_) => _loadManualPath(),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton(
+                        onPressed: _loading ? null : _loadManualPath,
+                        child: const Text('加载'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNoticeCard(ThemeData theme, ModelProvider mp) {
+    return Card(
+      color: theme.colorScheme.primaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Icon(Icons.cloud_download_outlined,
+                    color: theme.colorScheme.onPrimaryContainer),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    '模型在本地运行，全部下载到手机沙盒；建议 WiFi 下下载，'
+                    '不会自动上传任何数据。',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onPrimaryContainer,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (mp.usingBuiltIn)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Text(
+                  '当前使用内置模型清单（远程清单未配置）。端点配置后即可下载。',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onPrimaryContainer,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: () => _oneClickDownload(mp),
+                icon: const Icon(Icons.download_for_offline),
+                label: const Text('一键下载推荐'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _oneClickDownload(ModelProvider mp) async {
+    final List<ModelInfo> targets = mp.recommendedModels
+        .where((ModelInfo m) => mp.canDownload(m) && !mp.isDownloaded(m))
+        .toList();
+    if (targets.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('推荐模型均已就绪')),
+        );
+      }
+      return;
+    }
+    await mp.startBatchDownload();
+  }
+
+  Widget _buildBatchCard(ThemeData theme, ModelProvider mp) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                const Icon(Icons.sync),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    '批量下载中：${mp.batchDone} / ${mp.batchTotal}',
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => mp.cancelBatch(),
+                  child: const Text('取消'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            LinearProgressIndicator(value: mp.batchProgress),
+            const SizedBox(height: 4),
+            Text(
+              '总进度 ${(mp.batchProgress * 100).toInt()}%',
+              style: theme.textTheme.bodySmall,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRamCard(ThemeData theme, ModelProvider mp) {
+    final String tier = DeviceUtils.getRecommendedModelId();
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: <Widget>[
+            Icon(Icons.memory_outlined, color: theme.colorScheme.primary),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text('设备内存：${mp.ramGb.toStringAsFixed(1)} GB',
+                      style: theme.textTheme.bodyMedium),
+                  const SizedBox(height: 2),
+                  Text('推荐 LLM 档位：$tier（Q4_K_M 量化）',
+                      style: theme.textTheme.bodySmall),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSpaceCard(ThemeData theme, ModelProvider mp) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: <Widget>[
+            Icon(Icons.storage_outlined, color: theme.colorScheme.primary),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text('已下载模型总大小：${mp.totalDownloadedText}',
+                      style: theme.textTheme.bodyMedium),
+                  const SizedBox(height: 2),
+                  Text('模型文件仅存储于本机沙盒，随时可删除释放空间',
+                      style: theme.textTheme.bodySmall),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGroupedList(ThemeData theme, ModelProvider mp) {
+    if (mp.loadingManifest) {
+      return const Card(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Center(child: CircularProgressIndicator()),
+        ),
+      );
+    }
+    if (mp.manifestError != null) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            children: <Widget>[
+              Text(mp.manifestError!, style: theme.textTheme.bodyMedium),
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: () => mp.loadManifest(force: true),
+                icon: const Icon(Icons.refresh),
+                label: const Text('重试'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (mp.models.isEmpty) {
+      return const Card(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Center(
+            child: Text('暂无可下载的模型（可能当前设备均不满足最低内存要求）'),
+          ),
+        ),
+      );
+    }
+
+    final Map<ModelGroup, List<ModelInfo>> groups = mp.modelsByGroup;
+    final List<ModelGroup> ordered = ModelGroup.values.toList()
+      ..sort((ModelGroup a, ModelGroup b) => a.order.compareTo(b.order));
+
+    // 组内推荐模型置顶（P1-8：推荐模型始终靠前并高亮）。
+    for (final ModelGroup g in ordered) {
+      groups[g]!.sort((ModelInfo a, ModelInfo b) {
+        if (a.recommended != b.recommended) return a.recommended ? -1 : 1;
+        return 0;
+      });
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        for (final ModelGroup g in ordered)
+          if (groups[g]!.isNotEmpty) ...<Widget>[
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+              child: Text(
+                g.label,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            for (final ModelInfo info in groups[g]!)
+              _ModelCard(info: info),
+          ],
+      ],
+    );
+  }
+}
+
+/// 单个模型卡片（横向布局：左图标 + 中名称/描述/标签 + 右状态操作）。
+///
+/// 点击卡片中部可展开详情（量化 / 上下文长度 / 最低内存 / 适用场景 / 下载大小 /
+/// 预计下载时间）；推荐模型以浅金边框高亮；内置模型标记「已内置」且无需下载。
+class _ModelCard extends ConsumerStatefulWidget {
+  final ModelInfo info;
+
+  const _ModelCard({required this.info});
+
+  @override
+  ConsumerState<_ModelCard> createState() => _ModelCardState();
+}
+
+class _ModelCardState extends ConsumerState<_ModelCard> {
+  bool _expanded = false;
+
+  ModelInfo get info => widget.info;
+
+  IconData get _typeIcon {
+    switch (info.type) {
+      case ModelType.llm:
+        return Icons.chat_bubble_outline;
+      case ModelType.imageRecognition:
+        return Icons.image_outlined;
+      case ModelType.segmentation:
+        return Icons.auto_fix_high_outlined;
+      case ModelType.voiceprint:
+        return Icons.fingerprint;
+      case ModelType.asr:
+        return Icons.mic;
+      case ModelType.tts:
+        return Icons.record_voice_over;
+      case ModelType.diffusion:
+        return Icons.blur_on;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ModelProvider mp = ref.watch(modelProvider);
+    final bool suitable = mp.ramGb >= info.minRamGb || info.minRamGb <= 0;
+    final ModelDownloadStatus status = mp.statusOf(info.id);
+    final double progress = mp.progressOf(info.id);
+    final bool downloaded = mp.isDownloaded(info);
+    final bool active = mp.isActive(info);
+
+    final Color? borderColor = info.recommended
+        ? Colors.amber.shade300
+        : (info.builtin
+            ? theme.colorScheme.primary.withValues(alpha: 0.6)
+            : null);
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      shape: borderColor != null
+          ? RoundedRectangleBorder(
+              side: BorderSide(color: borderColor, width: 1.5),
+              borderRadius: BorderRadius.circular(12),
+            )
+          : null,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: <Widget>[
+                Expanded(
+                  child: InkWell(
+                    onTap: () => setState(() => _expanded = !_expanded),
+                    borderRadius: BorderRadius.circular(8),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: <Widget>[
+                        CircleAvatar(
+                          radius: 22,
+                          backgroundColor: theme.colorScheme.primaryContainer,
+                          child: Icon(_typeIcon,
+                              color: theme.colorScheme.onPrimaryContainer),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Text(info.name,
+                                    style: theme.textTheme.titleMedium,
+                                    maxLines: 1),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                info.description,
+                                style: theme.textTheme.bodySmall,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                _buildTrailing(mp, status, progress, downloaded, active, suitable),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: _infoChips(theme),
+            ),
+            if (info.builtin && !downloaded)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  '内置模型待正式版附带（届时无需下载，自动启用）',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.outline,
+                  ),
+                ),
+              ),
+            if (_expanded) ..._detailRows(theme),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 右侧状态操作区（下载 / 使用 / 删除 / 进度 / 内置）。
+  Widget _buildTrailing(
+    ModelProvider mp,
+    ModelDownloadStatus status,
+    double progress,
+    bool downloaded,
+    bool active,
+    bool suitable,
+  ) {
+    if (info.isSystemNative) {
+      return const SizedBox(
+        width: 84,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(Icons.check_circle, size: 16, color: Colors.green),
+            SizedBox(width: 4),
+            Text('已就绪', style: TextStyle(fontSize: 12)),
+          ],
+        ),
+      );
+    }
+    if (info.builtin && downloaded) {
+      return SizedBox(
+        width: 84,
+        child: active
+            ? const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Icon(Icons.check_circle, size: 16, color: Colors.green),
+                  SizedBox(width: 4),
+                  Text('使用中', style: TextStyle(fontSize: 12)),
+                ],
+              )
+            : FilledButton(
+                onPressed: () => _use(mp),
+                style: FilledButton.styleFrom(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                ),
+                child: const Text('使用', style: TextStyle(fontSize: 12)),
+              ),
+      );
+    }
+    if (info.builtin && !downloaded) {
+      return const SizedBox(
+        width: 84,
+        child: Text('内置待发布',
+            style: TextStyle(fontSize: 12, color: Colors.grey),
+            textAlign: TextAlign.right),
+      );
+    }
+    if (status == ModelDownloadStatus.downloading) {
+      return SizedBox(
+        width: 92,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            LinearProgressIndicator(value: progress),
+            const SizedBox(height: 2),
+            Text(
+              progress > 0 ? '${(progress * 100).toInt()}%' : '准备中',
+              style: const TextStyle(fontSize: 11),
+              textAlign: TextAlign.right,
+            ),
+          ],
+        ),
+      );
+    }
+    if (active) {
+      return SizedBox(
+        width: 84,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            const Icon(Icons.check_circle, size: 16, color: Colors.green),
+            const SizedBox(width: 4),
+            const Text('使用中', style: TextStyle(fontSize: 12)),
+            IconButton(
+              onPressed: () => _confirmDelete(mp),
+              icon: const Icon(Icons.delete_outline, size: 16),
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(),
+              tooltip: '删除',
+            ),
+          ],
+        ),
+      );
+    }
+    if (downloaded) {
+      return SizedBox(
+        width: 84,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            FilledButton(
+              onPressed: () => _use(mp),
+              style: FilledButton.styleFrom(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              ),
+              child: const Text('使用', style: TextStyle(fontSize: 12)),
+            ),
+            IconButton(
+              onPressed: () => _confirmDelete(mp),
+              icon: const Icon(Icons.delete_outline, size: 16),
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(),
+              tooltip: '删除',
+            ),
+          ],
+        ),
+      );
+    }
+    return SizedBox(
+      width: 84,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: <Widget>[
+          FilledButton(
+            onPressed: suitable ? () => _download(mp) : null,
+            style: FilledButton.styleFrom(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            ),
+            child: const Text('下载', style: TextStyle(fontSize: 12)),
+          ),
+          if (!suitable)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                '需 ${info.minRamGb.toStringAsFixed(0)}GB RAM',
+                style: const TextStyle(fontSize: 10, color: Colors.red),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _infoChips(ThemeData theme) {
+    final List<Widget> chips = <Widget>[];
+    if (info.sizeMb > 0) chips.add(_miniChip('${info.sizeMb} MB', theme));
+    if (info.minRamGb > 0) {
+      chips.add(_miniChip('需 ${info.minRamGb.toStringAsFixed(0)}GB RAM', theme));
+    }
+    if (info.recommended) {
+      chips.add(Chip(
+        label: const Text('推荐'),
+        visualDensity: VisualDensity.compact,
+        backgroundColor: Colors.amber.shade300,
+        labelStyle: const TextStyle(fontSize: 12, color: Colors.black87),
+      ));
+    }
+    if (info.builtin) {
+      chips.add(Chip(
+        label: const Text('已内置'),
+        visualDensity: VisualDensity.compact,
+        backgroundColor: theme.colorScheme.primaryContainer,
+        labelStyle:
+            TextStyle(fontSize: 12, color: theme.colorScheme.onPrimaryContainer),
+      ));
+    }
+    if (info.isSystemNative) {
+      chips.add(Chip(
+        label: const Text('系统原生'),
+        visualDensity: VisualDensity.compact,
+        backgroundColor: theme.colorScheme.secondaryContainer,
+        labelStyle: TextStyle(
+            fontSize: 12, color: theme.colorScheme.onSecondaryContainer),
+      ));
+    }
+    return chips;
+  }
+
+  Widget _miniChip(String label, ThemeData theme) => Chip(
+        label: Text(label),
+        visualDensity: VisualDensity.compact,
+        backgroundColor: theme.colorScheme.surfaceContainerHighest,
+        labelStyle: const TextStyle(fontSize: 12),
+      );
+
+  /// 展开详情行（量化 / 上下文长度 / 最低内存 / 适用场景 / 下载大小 / 预计下载）。
+  List<Widget> _detailRows(ThemeData theme) {
+    final List<(String, String)> rows = <(String, String)>[
+      if (info.quantization != null) ('量化', info.quantization!),
+      if (info.contextLengthK != null)
+        ('上下文长度', '${info.contextLengthK} tokens'),
+      ('最低内存', info.minRamGb > 0 ? '${info.minRamGb.toStringAsFixed(0)} GB' : '无要求'),
+      if (info.useCase != null) ('适用场景', info.useCase!),
+      ('下载大小', info.sizeMb > 0 ? '${info.sizeMb} MB' : '无需下载'),
+      ('预计下载', info.estimatedDownloadText),
+    ];
+    return <Widget>[
+      const SizedBox(height: 8),
+      const Divider(height: 1),
+      const SizedBox(height: 8),
+      for (final (String k, String v) in rows)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              SizedBox(
+                width: 84,
+                child: Text(k,
+                    style: theme.textTheme.bodySmall
+                        ?.copyWith(color: theme.colorScheme.outline)),
+              ),
+              Expanded(
+                child: Text(v, style: theme.textTheme.bodySmall),
+              ),
+            ],
+          ),
+        ),
+      const SizedBox(height: 4),
+      Text('点击卡片收起详情',
+          style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.outline)),
+    ];
+  }
+
+  Future<void> _download(ModelProvider mp) async {
+    await mp.startDownload(info);
+  }
+
+  Future<void> _use(ModelProvider mp) async {
+    await mp.useModel(info);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('已切换至 ${info.name}')),
+      );
+    }
+  }
+
+  Future<void> _confirmDelete(ModelProvider mp) async {
+    final bool? ok = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext c) => AlertDialog(
+        title: const Text('删除模型'),
+        content: Text('确定删除「${info.name}」？删除后需重新下载才能再次使用。'),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(c).colorScheme.error,
+            ),
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true && mounted) {
+      await mp.deleteModel(info);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('已删除模型')),
+        );
+      }
+    }
+  }
+}
+
+/// 扫描到的本地模型文件定义见 [ModelScanService]（lib/services/model_scan_service.dart）。
+/// 本文件仅复用该类型，避免重复定义。
+

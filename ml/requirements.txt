@@ -1,0 +1,17 @@
+# 训练与导出依赖
+torch>=2.1.0
+torchvision>=0.16.0
+pandas>=2.0.0
+numpy>=1.24.0
+Pillow>=10.0.0
+scikit-learn>=1.3.0
+
+# ---- 导出 TFLite INT8（ONNX 桥接路径）----
+# onnx-tf 与 TensorFlow 版本需匹配：已知可用组合为 onnx-tf==1.10.0 + tensorflow==2.15.0
+onnx>=1.15.0
+onnx-tf==1.10.0
+tensorflow==2.15.0
+
+# ---- 备选现代路径（无需 TF/onnx-tf）----
+# 卸载上面三个，改为：pip install ai-edge-torch
+# 用 ai_edge_torch 直接把 PyTorch 转 TFLite 并做 INT8 量化（见 export_tflite_int8.py 注释）
