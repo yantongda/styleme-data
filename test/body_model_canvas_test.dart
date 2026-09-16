@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -37,13 +39,14 @@ void main() {
       );
 
   group('躯干类锚点', () {
-    test('上装：主体顶边落在 HPS，水平居中', () {
+    test('上装：主体顶边落在 HPS，矩形为真实占地（宽×长）', () {
       final Rect r =
           garmentRectsFor(layer(category: 'top'), geo).single;
       expect(r.center.dx, closeTo(geo.centerX, 0.001));
       expect(r.top, closeTo(geo.hpsY, 0.001));
-      // 非归一化图：矩形边长 = 长边像素（主体即整图）。
-      expect(r.width, closeTo(geo.len(68), 0.001));
+      // 原始照片：矩形 = 真实占地 52×68cm（不再用正方形框，否则窄长衣物会铺满画布）。
+      expect(r.width, closeTo(geo.len(52), 0.001));
+      expect(r.height, closeTo(geo.len(68), 0.001));
     });
 
     test('裤装：主体顶边落在腰线', () {
@@ -58,9 +61,12 @@ void main() {
       ).single;
       expect(r.top, closeTo(geo.waistY, 0.001));
       expect(r.center.dx, closeTo(geo.centerX, 0.001));
+      // 牛仔裤 40×100cm：宽度只占 40cm，不应横向铺开。
+      expect(r.width, closeTo(geo.len(40), 0.001));
+      expect(r.height, closeTo(geo.len(100), 0.001));
     });
 
-    test('连衣裙：走 HPS 锚点，长边取裙长', () {
+    test('连衣裙：走 HPS 锚点，矩形取裙长 / 裙宽', () {
       final Rect r = garmentRectsFor(
         layer(
           category: 'top',
@@ -71,27 +77,34 @@ void main() {
         geo,
       ).single;
       expect(r.top, closeTo(geo.hpsY, 0.001));
-      expect(r.width, closeTo(geo.len(95), 0.001));
+      expect(r.height, closeTo(geo.len(95), 0.001));
+      expect(r.width, closeTo(geo.len(55), 0.001));
     });
   });
 
   group('归一化图覆盖率补偿', () {
-    test('归一化图矩形放大 1.5 倍，主体仍为真实尺寸', () {
+    test('归一化图矩形放大 1.5 倍，使主体回到真实长边', () {
       final GarmentLayer plain = layer(category: 'top');
       final GarmentLayer normalized = layer(category: 'top', normalized: true);
 
       final Rect rp = garmentRectsFor(plain, geo).single;
       final Rect rn = garmentRectsFor(normalized, geo).single;
 
-      expect(rn.width, closeTo(rp.width * kCoverageCompensation, 0.001));
-      // 主体（占归一化图 1/1.5）还原后与原图尺寸一致 —— 补偿的目的。
-      expect(rn.width / kCoverageCompensation, closeTo(rp.width, 0.001));
+      final double trueLongEdge = math.max(rp.width, rp.height);
+      // 归一化图是正方形透明画布（主体只占 2/3），故贴图框取正方形并放大。
+      expect(rn.width, closeTo(rn.height, 0.001));
+      expect(rn.width, closeTo(trueLongEdge * kCoverageCompensation, 0.001));
+      // 主体（占归一化图 1/1.5）还原后 = 真实长边 —— 补偿的目的。
+      expect(rn.width / kCoverageCompensation, closeTo(trueLongEdge, 0.001));
+      expect(rn.width, greaterThan(rp.width));
     });
 
-    test('原始照片不被补偿（矩形尺寸保持真实）', () {
+    test('原始照片不被补偿（矩形保持真实占地，绝不放大成正方形）', () {
       final Rect r = garmentRectsFor(layer(category: 'top'), geo).single;
-      expect(r.width, closeTo(geo.len(68), 0.001));
-      expect(r.width, isNot(closeTo(geo.len(68) * kCoverageCompensation, 0.5)));
+      expect(r.width, closeTo(geo.len(52), 0.001));
+      expect(r.height, closeTo(geo.len(68), 0.001));
+      // 早期版本用正方形放大框绘制，让窄长衣物铺满画布并遮住人体；此处锁死回归。
+      expect(r.width, isNot(closeTo(r.height, 0.5)));
     });
 
     test('补偿后主体中心与锚点关系不变（顶边仍贴锚点）', () {
