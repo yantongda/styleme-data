@@ -276,15 +276,28 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
         return true;
 
       case LifecycleIntent.categoryAssign:
-        return await _assignByCategory(text, r, wardrobe);
+        // 复合指令（「外衣挂起来，内衣放抽屉」）逐句兑现，避免只处理首句。
+        return await _assignByCategoryAll(text, wardrobe);
 
       case LifecycleIntent.toWashing:
-        final int n = await svc.batchUpdateStatus(
-          fromStatus: kStatusWornToday,
-          toStatus: kStatusWashing,
+        // 发起洗涤：建洗衣批次并把今天穿过的衣物关联到该批次
+        // （写 batch_id + status=洗涤中 + status_changed_at），打通洗衣批次联动。
+        final List<WardrobeItem> washing = wardrobe
+            .where((WardrobeItem it) =>
+                it.isActive && it.status == kStatusWornToday)
+            .toList();
+        if (washing.isEmpty) {
+          _speak('没有今天穿过的衣物需要洗');
+          return true;
+        }
+        final String batchId =
+            await DatabaseHelper.instance.startLaundryBatch(
+          washing.map((WardrobeItem it) => it.id).toList(),
+          note: '语音发起洗涤',
         );
         ref.invalidate(wardrobeProvider);
-        _speak(n == 0 ? '没有今天穿过的衣物需要洗' : '已把 $n 件穿过的衣物送去洗涤');
+        _speak('已把 ${washing.length} 件穿过的衣物送去洗涤'
+            '（批次 $batchId）');
         return true;
 
       case LifecycleIntent.toDrying:
@@ -351,11 +364,40 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
     return moved;
   }
 
-  /// 按品类归位：「外衣挂起来」→ outer→hanging 分区；「内衣放抽屉」→
-  /// top→drawer；「裤子叠起来」→ bottom→shelf。按 zone_type 匹配分区，
-  /// 无匹配分区时追问；目标分区存在则批量移动并播报。
-  Future<bool> _assignByCategory(
+  /// 按品类归位（**复合指令入口**）。
+  ///
+  /// 「外衣挂起来，内衣放抽屉」这类并列指令逐句兑现，避免只处理首句而丢弃
+  /// 后续品类（旧实现只取首个命中，第二件衣物被静默忽略）。
+  /// 分句后仍拿不到完整「品类 + 动作」时（如带空格的「外衣 挂起来」），
+  /// 回退为整句解析，保持与单句指令一致的行为。
+  Future<bool> _assignByCategoryAll(
     String text,
+    List<WardrobeItem> wardrobe,
+  ) async {
+    List<LifecycleParseResult> clauses = parseLifecycleCommands(text)
+        .where((LifecycleParseResult r) =>
+            r.intent == LifecycleIntent.categoryAssign &&
+            r.category != null &&
+            r.zoneType != null)
+        .toList();
+    if (clauses.isEmpty) {
+      clauses = <LifecycleParseResult>[parseLifecycleCommand(text)];
+    }
+    final List<String> spoken = <String>[];
+    for (final LifecycleParseResult r in clauses) {
+      final String? msg = await _assignByCategory(r, wardrobe);
+      if (msg != null) spoken.add(msg);
+    }
+    if (spoken.isNotEmpty) _speak(spoken.join('；'));
+    return true;
+  }
+
+  /// 按品类归位单句：「外衣挂起来」→ outer→rail（挂杆）；「内衣放抽屉」→
+  /// top→drawer；「裤子叠起来」→ bottom→shelf。按 zone_type 匹配分区
+  /// （复用 [findZoneByType]），无匹配分区时给出提示；目标分区存在则批量移动。
+  ///
+  /// 返回播报文本（由调用方统一播报，便于复合指令合并为一句），无需播报时返回 null。
+  Future<String?> _assignByCategory(
     LifecycleParseResult r,
     List<WardrobeItem> wardrobe,
   ) async {
@@ -363,8 +405,7 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
     final String? category = r.category;
     final String? zoneType = r.zoneType;
     if (category == null || zoneType == null) {
-      _speak('没听清要归位的品类或位置，比如「外衣挂起来」「内衣放抽屉」');
-      return true;
+      return '没听清要归位的品类或位置，比如「外衣挂起来」「内衣放抽屉」';
     }
     // 找 zone_type 匹配的分区（跨全部家具）。
     final List<StorageFurniture> furnitures =
@@ -374,19 +415,16 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
     for (final StorageFurniture f in furnitures) {
       final List<StorageZone> zones =
           await DatabaseHelper.instance.getZonesForFurniture(f.id);
-      for (final StorageZone z in zones) {
-        if (z.zoneType == zoneType) {
-          target = z;
-          targetFurniture = f;
-          break;
-        }
+      final StorageZone? z = findZoneByType(zones, zoneType);
+      if (z != null) {
+        target = z;
+        targetFurniture = f;
+        break;
       }
-      if (target != null) break;
     }
     if (target == null || targetFurniture == null) {
-      _speak('还没有${r.actionLabel ?? zoneType}分区，先到「我的家具」添加分区，'
-          '或告诉我具体分区名');
-      return true;
+      return '还没有${r.actionLabel ?? zoneType}分区，先到「我的家具」添加分区，'
+          '或告诉我具体分区名';
     }
     final List<WardrobeItem> targets = wardrobe
         .where((WardrobeItem it) =>
@@ -395,8 +433,7 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
             categoryMatches(it, category))
         .toList();
     if (targets.isEmpty) {
-      _speak('没有需要归位的${categoryChineseLabel(category)}');
-      return true;
+      return '没有需要归位的${categoryChineseLabel(category)}';
     }
     final BulkMoveResult result = await svc.moveItems(
       targets,
@@ -407,9 +444,8 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
       note: '语音按品类归位',
     );
     ref.invalidate(wardrobeProvider);
-    _speak('已把 ${result.moved} 件${categoryChineseLabel(category)}归位到'
-        '${targetFurniture.name}${target.zoneName}');
-    return true;
+    return '已把 ${result.moved} 件${categoryChineseLabel(category)}归位到'
+        '${targetFurniture.name}${target.zoneName}';
   }
 
   /// 整理衣服指令分发。命中返回 true（已消费）。
@@ -444,8 +480,52 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
         return true;
       }
       // 询问 / 选择目标位置（图片版选择器兜底：语音场景直接问用户）。
-      final (StorageFurniture, StorageZone)? target = await StorageZonePickerSheet
-          .show(context, title: takeOut ? '取出到' : '收纳到');
+      //
+      // 收纳：自动路由到「收纳箱 / 储物箱」类分区（按名称识别，见
+      // [findSeasonalBoxZone]）；没有此类分区则按「临时收纳」记录，**不再弹
+      // 分区选择器**——语音场景应一问即成，阻塞式选择器会打断整个语音流程。
+      // 取出：需要明确落点，仍用选择器兜底。
+      if (!takeOut) {
+        final List<StorageFurniture> furnitures =
+            ref.read(storageProvider).value ?? const <StorageFurniture>[];
+        StorageZone? box;
+        StorageFurniture? boxFurniture;
+        for (final StorageFurniture f in furnitures) {
+          final List<StorageZone> zones =
+              await DatabaseHelper.instance.getZonesForFurniture(f.id);
+          final StorageZone? z = findSeasonalBoxZone(zones);
+          if (z != null) {
+            box = z;
+            boxFurniture = f;
+            break;
+          }
+        }
+        if (box != null && boxFurniture != null) {
+          final BulkMoveResult r = await svc.moveItems(
+            targets,
+            toZoneId: box.id,
+            targetZoneName: box.zoneName,
+            targetFurnitureName: boxFurniture.name,
+            changeType: LocationChangeType.seasonal,
+            note: '换季收纳',
+          );
+          ref.invalidate(wardrobeProvider);
+          _speak('已把 ${r.moved} 件${seasonLabel(season)}衣物收纳到'
+              '${boxFurniture.name}${box.zoneName}。');
+          return true;
+        }
+        final BulkMoveResult r = await svc.placeTemporaryBulk(
+          targets,
+          placeName: '收纳箱',
+          note: '换季收纳',
+        );
+        ref.invalidate(wardrobeProvider);
+        _speak('已把 ${r.moved} 件${seasonLabel(season)}衣物收进收纳箱，'
+            '说「拿出来」可取回。');
+        return true;
+      }
+      final (StorageFurniture, StorageZone)? target =
+          await StorageZonePickerSheet.show(context, title: '取出到');
       if (target == null) {
         _speak('已取消换季整理。');
         return true;
@@ -456,14 +536,11 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
         targetZoneName: target.$2.zoneName,
         targetFurnitureName: target.$1.name,
         changeType: LocationChangeType.seasonal,
-        note: takeOut ? '换季取出' : '换季收纳',
+        note: '换季取出',
       );
       ref.invalidate(wardrobeProvider);
-      _speak(takeOut
-          ? '已把 ${r.moved} 件${seasonLabel(season)}衣物取出到'
-              '${target.$1.name}${target.$2.zoneName}。'
-          : '已把 ${r.moved} 件${seasonLabel(season)}衣物收纳到'
-              '${target.$1.name}${target.$2.zoneName}。');
+      _speak('已把 ${r.moved} 件${seasonLabel(season)}衣物取出到'
+          '${target.$1.name}${target.$2.zoneName}。');
       return true;
     }
 

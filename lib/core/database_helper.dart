@@ -818,6 +818,46 @@ class DatabaseHelper {
     });
   }
 
+  /// 发起洗衣批次：建批次记录并原子地把指定单品关联到该批次。
+  ///
+  /// 在单个事务内完成：写入 [laundry_batch] 批次行，并把 [itemIds] 对应单品的
+  /// `batch_id` 写回，同时置生命周期状态为洗涤中、写入 `status_changed_at`。
+  /// 返回新建批次的 id。空 [itemIds] 仅建批次、不关联任何单品，仍返回 id。
+  ///
+  /// 注：审计期望此处写 `status='laundry'`，但当前 schema / 常量中并不存在
+  /// `laundry` 状态——该值会使单品脱离既有的 washing→drying→clean 链路而“悬空”，
+  /// 后续「晾起来 / 收起来」无法接续。故复用 [kStatusWashing] 保持生命周期连贯，
+  /// 同时完成 batch_id 关联（本修复核心）。[batchType] 默认为 wash，烘干预留 dry。
+  Future<String> startLaundryBatch(
+    List<String> itemIds, {
+    String batchType = LaundryBatchType.wash,
+    String note = '',
+  }) async {
+    final LaundryBatch batch = await createLaundryBatch(
+      batchType: batchType,
+      note: note,
+    );
+    if (itemIds.isEmpty) return batch.id;
+    final DateTime now = DateTime.now();
+    final Database db = await database;
+    await db.transaction((Transaction txn) async {
+      for (final String id in itemIds) {
+        await txn.update(
+          'wardrobe_items',
+          <String, Object?>{
+            'batch_id': batch.id,
+            'status': kStatusWashing,
+            'status_changed_at': now.toIso8601String(),
+            'updated_at': now.toIso8601String(),
+          },
+          where: 'id = ?',
+          whereArgs: <Object?>[id],
+        );
+      }
+    });
+    return batch.id;
+  }
+
   /// 建 local_preferences 键值表（通用本地偏好；当前用于「我的常用标签库」）。
   ///
   /// 抽出为独立方法，供 [_onCreate] 与 [_onUpgrade] 复用（幂等）。

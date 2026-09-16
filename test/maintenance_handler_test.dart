@@ -193,6 +193,35 @@ void main() {
       final result = MaintenanceHandler.buildUpdate(cmd);
       expect(result.fields, isEmpty);
     });
+
+    test('状态变更类意图均写入 status_changed_at（P1 修复）', () {
+      for (final MaintenanceIntent intent in <MaintenanceIntent>[
+        MaintenanceIntent.markWorn,
+        MaintenanceIntent.markClean,
+        MaintenanceIntent.markDamaged,
+        MaintenanceIntent.donate,
+      ]) {
+        final result =
+            MaintenanceHandler.buildUpdate(MaintenanceCommand(intent: intent));
+        expect(result.fields.containsKey('status'), isTrue,
+            reason: '$intent 应写 status');
+        final Object? changedAt = result.fields['status_changed_at'];
+        expect(changedAt, isA<String>(), reason: '$intent 必须写 status_changed_at');
+        expect((changedAt! as String).isNotEmpty, isTrue,
+            reason: '$intent 的 status_changed_at 不能为空串');
+      }
+    });
+
+    test('非状态变更意图不写 status_changed_at', () {
+      final move = MaintenanceHandler.buildUpdate(
+        const MaintenanceCommand(intent: MaintenanceIntent.move),
+      );
+      expect(move.fields.containsKey('status_changed_at'), isFalse);
+      final remove = MaintenanceHandler.buildUpdate(
+        const MaintenanceCommand(intent: MaintenanceIntent.remove),
+      );
+      expect(remove.fields.containsKey('status_changed_at'), isFalse);
+    });
   });
 
   group('handleMaintenance（DB 实际更新）', () {

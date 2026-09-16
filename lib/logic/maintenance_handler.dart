@@ -255,6 +255,12 @@ class MaintenanceHandler {
         // duplicate / remove 走 insertItem / 软删除，不在此生成字段。
         break;
     }
+    // 任何状态变更都同步写入「状态变更时间」，保证 status_changed_at 语义成立
+    // （此前 markWorn / markClean / markDamaged / donate 漏写该列，导致后续
+    // 无法按最近状态变更时间排序 / 展示）。
+    if (fields.containsKey('status')) {
+      fields['status_changed_at'] = DateTime.now().toIso8601String();
+    }
     return (fields: fields, touchesActive: touchesActive);
   }
 

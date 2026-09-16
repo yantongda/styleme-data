@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:styleme/core/lifecycle_command_parser.dart';
+import 'package:styleme/models/storage_furniture.dart';
 
 /// [parseLifecycleCommand] 衣橱生命周期语音指令解析测试。
 ///
@@ -54,14 +55,16 @@ void main() {
   });
 
   group('按品类归位', () {
-    test('「外衣挂起来」→ outer→hanging', () {
+    test('「外衣挂起来」→ outer→rail（挂杆）', () {
       final LifecycleParseResult r = parseLifecycleCommand('外衣挂起来');
       expect(r.intent, LifecycleIntent.categoryAssign);
       expect(r.category, 'outer');
-      expect(r.zoneType, 'hanging');
+      // 分区类型码只能取 rail/shelf/drawer/other；旧值 'hanging' 并非合法类型，
+      // 导致该指令在真实数据上永远匹配不到分区（已修正为 rail）。
+      expect(r.zoneType, 'rail');
     });
 
-    test('「外套挂起来」→ outer→hanging', () {
+    test('「外套挂起来」→ outer→rail', () {
       final LifecycleParseResult r = parseLifecycleCommand('外套挂起来');
       expect(r.intent, LifecycleIntent.categoryAssign);
       expect(r.category, 'outer');
@@ -140,6 +143,103 @@ void main() {
 
     test('空文本 → none', () {
       expect(parseLifecycleCommand('').intent, LifecycleIntent.none);
+    });
+  });
+
+  group('复合指令分句解析（parseLifecycleCommands）', () {
+    test('「外衣挂起来，内衣放抽屉」→ 两句都兑现（rail + drawer）', () {
+      final List<LifecycleParseResult> rs =
+          parseLifecycleCommands('外衣挂起来，内衣放抽屉');
+      expect(rs, hasLength(2));
+      expect(rs[0].intent, LifecycleIntent.categoryAssign);
+      expect(rs[0].category, 'outer');
+      expect(rs[0].zoneType, 'rail');
+      expect(rs[1].intent, LifecycleIntent.categoryAssign);
+      expect(rs[1].category, 'top');
+      expect(rs[1].zoneType, 'drawer');
+    });
+
+    test('单句指令返回长度 1（向后兼容）', () {
+      final List<LifecycleParseResult> rs = parseLifecycleCommands('裤子叠起来');
+      expect(rs, hasLength(1));
+      expect(rs.single.category, 'bottom');
+      expect(rs.single.zoneType, 'shelf');
+    });
+
+    test('「还有」连接的并列句同样拆分', () {
+      final List<LifecycleParseResult> rs =
+          parseLifecycleCommands('外衣挂起来还有鞋子叠起来');
+      expect(rs, hasLength(2));
+      expect(rs[1].category, 'shoes');
+      expect(rs[1].zoneType, 'shelf');
+    });
+
+    test('无命中返回空列表', () {
+      expect(parseLifecycleCommands('今天穿什么'), isEmpty);
+    });
+  });
+
+  group('换季收纳分区识别（findSeasonalBoxZone）', () {
+    StorageZone z(String id, String name, String type) {
+      final DateTime now = DateTime(2026, 9, 16);
+      return StorageZone(
+        id: id,
+        furnitureId: 'f1',
+        zoneName: name,
+        zoneType: type,
+        x1: 0,
+        y1: 0,
+        x2: 1,
+        y2: 0.5,
+        sortOrder: 0,
+        createdAt: now,
+        updatedAt: now,
+      );
+    }
+
+    test('按名称命中「收纳箱」', () {
+      final StorageZone? r = findSeasonalBoxZone(<StorageZone>[
+        z('z1', 'A区挂杆', 'rail'),
+        z('z2', '顶部收纳箱', 'other'),
+      ]);
+      expect(r?.id, 'z2');
+    });
+
+    test('「储物箱」「旧衣箱」同样命中', () {
+      expect(
+        findSeasonalBoxZone(<StorageZone>[z('z1', '床下储物箱', 'other')])?.id,
+        'z1',
+      );
+      expect(
+        findSeasonalBoxZone(<StorageZone>[z('z1', '旧衣箱', 'other')])?.id,
+        'z1',
+      );
+    });
+
+    test('无收纳类分区 → null（调用方退回临时收纳，不弹选择器）', () {
+      expect(
+        findSeasonalBoxZone(<StorageZone>[
+          z('z1', 'A区挂杆', 'rail'),
+          z('z2', '抽屉', 'drawer'),
+        ]),
+        isNull,
+      );
+    });
+
+    test('storage_box 非合法分区类型：按类型永远查不到，只能按名称识别', () {
+      // 回归保护：避免有人再用 findZoneByType(zones, 'storage_box')（恒为 null）。
+      expect(
+        findZoneByType(
+          <StorageZone>[z('z1', '顶部收纳箱', 'other')],
+          'storage_box',
+        ),
+        isNull,
+      );
+      expect(
+        findZoneByType(<StorageZone>[z('z1', '顶部收纳箱', 'other')], 'other')
+            ?.id,
+        'z1',
+      );
     });
   });
 

@@ -1,5 +1,6 @@
 import '../models/storage_furniture.dart';
 import '../models/wardrobe_item.dart';
+import 'batch_assign_parser.dart';
 
 /// 衣橱生命周期语音指令意图（生命周期管理专用，位置移动等仍走 LocationService）。
 enum LifecycleIntent {
@@ -32,7 +33,7 @@ class LifecycleParseResult {
   /// [LifecycleIntent.categoryAssign] 时的品类码（outer/top/bottom/shoes…）。
   final String? category;
 
-  /// [LifecycleIntent.categoryAssign] 时的目标分区类型（hanging/drawer/shelf…）。
+  /// [LifecycleIntent.categoryAssign] 时的目标分区类型（rail/drawer/shelf…）。
   final String? zoneType;
 
   /// [LifecycleIntent.categoryAssign] 时解析出的动作标签（挂/抽屉/叠），供追问用。
@@ -97,6 +98,21 @@ LifecycleParseResult parseLifecycleCommand(String text) {
   return LifecycleParseResult.none;
 }
 
+/// 解析**复合**生命周期指令：按分句拆分后逐句解析，返回全部命中的结果。
+///
+/// [parseLifecycleCommand] 只返回首个命中项，无法处理「外衣挂起来，内衣放抽屉」
+/// 这类并列复合指令——后半句会被静默丢弃（用户说了两件事，只兑现一件）。
+/// 此函数复用 [splitClauses] 逐句解析并收集全部非 none 结果；对单句指令返回
+/// 长度为 1 的列表，与单句解析行为一致（向后兼容）。
+List<LifecycleParseResult> parseLifecycleCommands(String text) {
+  final List<LifecycleParseResult> out = <LifecycleParseResult>[];
+  for (final String clause in splitClauses(text)) {
+    final LifecycleParseResult r = parseLifecycleCommand(clause);
+    if (r.intent != LifecycleIntent.none) out.add(r);
+  }
+  return out;
+}
+
 // -------------------- 子匹配 --------------------
 
 bool _isTemporaryQuery(String t) {
@@ -136,14 +152,18 @@ bool _isDryToClean(String t) {
   // 动作关键词（含「挂/抽屉/叠」）。
   String? zoneType;
   String? actionLabel;
+  // 分区类型码只能取 rail / shelf / drawer / other（见 constants.dart 的
+  // kZoneTypeMap / storage_furniture.dart 的 ZoneType）。旧实现把「挂起来」
+  // 解析为 'hanging'——该值并非合法分区类型，导致「外衣挂起来」在真实数据上
+  // 永远匹配不到分区（永远播报「还没有挂区分区」），已修正为 rail（挂杆）。
   if (RegExp(r'挂(起来|上|着)?').hasMatch(t)) {
-    zoneType = 'hanging';
-    actionLabel = '挂区';
+    zoneType = ZoneType.rail;
+    actionLabel = '挂杆';
   } else if (t.contains('抽屉')) {
-    zoneType = 'drawer';
+    zoneType = ZoneType.drawer;
     actionLabel = '抽屉';
   } else if (RegExp(r'叠(起来|上|好)?').hasMatch(t)) {
-    zoneType = 'shelf';
+    zoneType = ZoneType.shelf;
     actionLabel = '层板';
   }
   if (zoneType == null) return null;
@@ -169,6 +189,20 @@ bool _isDryToClean(String t) {
 StorageZone? findZoneByType(Iterable<StorageZone> zones, String zoneType) {
   for (final StorageZone z in zones) {
     if (z.zoneType == zoneType) return z;
+  }
+  return null;
+}
+
+/// 换季收纳目标分区：按**名称**找「收纳箱 / 储物箱 / 箱」类分区。
+///
+/// 注：本项目合法 zone_type 只有 rail / shelf / drawer / other（见
+/// constants.dart 的 kZoneTypeMap），**并不存在 `storage_box` 类型**，
+/// 因此按名称识别收纳容器，而不是按类型码。找不到时返回 null，调用方应退回
+/// 「临时收纳」语义（placeTemporaryBulk），而不是用阻塞式选择器打断语音流程。
+StorageZone? findSeasonalBoxZone(Iterable<StorageZone> zones) {
+  for (final StorageZone z in zones) {
+    final String n = z.zoneName;
+    if (n.contains('收纳') || n.contains('储物') || n.contains('箱')) return z;
   }
   return null;
 }

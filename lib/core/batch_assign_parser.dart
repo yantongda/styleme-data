@@ -48,7 +48,7 @@ List<BatchAssignment> parseBatchAssignments({
   if (text.trim().isEmpty || zones.isEmpty || items.isEmpty) return out;
 
   final Set<String> usedItemIds = <String>{};
-  for (final String rawClause in _splitClauses(text)) {
+  for (final String rawClause in splitClauses(text)) {
     final String clause = _normalize(rawClause);
     if (clause.isEmpty) continue;
 
@@ -108,7 +108,11 @@ List<BatchAssignment> parseBatchAssignments({
 }
 
 /// 并列分句切分（逗号 / 句号 / 分号 / 「和」「还有」）。
-List<String> _splitClauses(String text) {
+///
+/// 语音「按品类归位」复合指令（如「外衣挂起来，内衣放抽屉」）需先按此拆分，
+/// 再对每条子句分别解析与归位，避免只处理首句而丢弃后续品类。
+/// 导出为公开函数以便语音处理层（voice_home_screen）复用，避免重复实现。
+List<String> splitClauses(String text) {
   return text
       .split(RegExp(r'[，,。；;！!？?\s]|和|还有'))
       .where((String s) => s.isNotEmpty)
