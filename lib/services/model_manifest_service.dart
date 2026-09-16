@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -134,6 +135,11 @@ class ModelInfo {
 
   /// 从 JSON 解析（manifest.json 的单条记录）。
   ///
+  /// **字段别名兼容**（重要）：清单资源使用简写 `type` / `quant` / `context_length`，
+  /// 早期内置清单使用 `model_type` / `quantization` / `context_length_k`。
+  /// 两种写法都必须能解析 —— 否则简写字段会被**静默忽略**（量化规格与上下文
+  /// 长度全部丢失，且不报错）。
+  ///
   /// 兼容字段：downloadUrls 既可为数组也可为单个字符串；model_type 缺省为 llm；
   /// priority 缺省由 recommended 推导（推荐=2，否则=3）。
   factory ModelInfo.fromJson(Map<String, dynamic> json) {
@@ -147,12 +153,15 @@ class ModelInfo {
     } else if (urls is String && urls.isNotEmpty) {
       u.add(urls);
     }
-    final String typeName = (json['model_type'] as String? ?? 'llm').toLowerCase();
+    final String typeName = (json['model_type'] as String? ??
+            json['type'] as String? ??
+            'llm')
+        .toLowerCase();
     final ModelType type = ModelType.values.firstWhere(
       (ModelType t) => t.name == typeName,
       orElse: () => ModelType.llm,
     );
-    final int? rawPriority = json['priority'] as int?;
+    final int? rawPriority = (json['priority'] as num?)?.toInt();
     final bool? rawRecommended = json['recommended'] as bool?;
     final int priority = rawPriority ??
         (rawRecommended == true
@@ -163,16 +172,18 @@ class ModelInfo {
       id: (json['id'] as String?) ?? '',
       name: (json['name'] as String?) ?? '',
       description: (json['description'] as String?) ?? '',
-      sizeMb: (json['size_mb'] as int?) ?? 0,
+      sizeMb: (json['size_mb'] as num?)?.toInt() ?? 0,
       fileName: (json['file_name'] as String?) ?? '',
       downloadUrls: u,
       md5: (json['md5'] as String?) ?? '',
-      recommended: ModelPriority.isRecommended(priority),
+      recommended: rawRecommended ?? ModelPriority.isRecommended(priority),
       priority: priority,
       minRamGb: (json['min_ram_gb'] as num?)?.toDouble() ?? 0.0,
       builtin: (json['builtin'] as bool?) ?? false,
-      quantization: json['quantization'] as String?,
-      contextLengthK: json['context_length_k'] as int?,
+      quantization: (json['quantization'] ?? json['quant']) as String?,
+      contextLengthK:
+          ((json['context_length_k'] ?? json['context_length']) as num?)
+              ?.toInt(),
       useCase: json['use_case'] as String?,
       archiveType: (json['archive_type'] as String?) ?? 'none',
     );
@@ -254,39 +265,62 @@ class ModelGroupUtils {
   }
 }
 
-/// 模型清单服务：从 CDN 拉取 manifest.json（多源降级），解析为 [ModelInfo] 列表；
-/// 远程清单为空时回退到内置离线清单 [kDefaultModelManifest]，保证 UI 永远有内容。
+/// 模型清单服务：**资源清单优先**，可选从 CDN 后台刷新覆盖。
+///
+/// 加载顺序（保证 UI 任何时候都立刻有内容可显示）：
+/// 1. **`assets/models/manifest.json`**（随包分发，含真实下载 URL）—— 首选；
+/// 2. 远程 manifest（[endpoints]，**默认空 → 不发起请求**）—— 成功后覆盖缓存；
+/// 3. [kDefaultModelManifest]（纯元数据、URL 为空）—— 连资源都读不到时的兜底。
 ///
 /// 隐私约定（与项目零网络红线一致）：
-/// - 仅 GET 下载清单，**不携带任何用户信息**；
-/// - 端点默认占位（需发布前配置实际托管地址），未配置不发起请求；
-/// - 清单下载失败不影响 App 其余功能（降级为「无可用模型」提示）。
+/// - 仅 GET，**不携带任何用户信息、不上传用户数据**；
+/// - 清单端点默认占位，未配置不发起任何请求；
+/// - 仅当调用方显式传入 `refreshFromRemote: true` 才尝试远程覆盖，且**失败静默**，
+///   不会影响已加载的内置清单。
 class ModelManifestService {
   ModelManifestService._();
 
   static final ModelManifestService instance = ModelManifestService._();
 
-  /// 下载端点（多镜像，依次尝试）。**发布前替换为实际托管的 manifest.json 地址**。
-  ///
-  /// 默认占位，留空时不发起请求；可在应用初始化时由配置覆盖（如远程配置 / 内置常量）。
+  /// 内置资源清单路径（真实下载 URL 都在这里，lib/ 源码保持零 URL 字面量）。
+  static const String assetPath = 'assets/models/manifest.json';
+
+  /// 下载端点（多镜像，依次尝试）。**默认为空占位 → 不发起任何请求**。
   List<String> endpoints = kModelManifestUrls;
 
-  /// 内存缓存：最近一次成功拉取的清单（含内置回退）。
+  /// 内存缓存：最近一次成功加载的清单（含内置回退）。
   List<ModelInfo>? _cache;
 
-  /// 是否使用了内置离线清单（远程缺失时的回退；UI 可据此提示）。
+  /// 是否正在后台刷新（防重复触发；UI 可显示「检查更新中」）。
+  bool refreshing = false;
+
+  /// 是否使用了内置资源清单（远程未覆盖；UI 可据此提示）。
   bool usingBuiltIn = false;
 
-  /// 拉取模型清单（多源降级；全部失败回退内置清单）。
-  ///
-  /// 优先级：
-  /// 1. 远程 manifest（[endpoints]，默认空，配置后从 CDN 拉取）；
-  /// 2. **assets 内置 manifest**（含真实下载 URL，见 assets/model_manifest.json，
-  ///    远程缺失时的回退；lib/ 源码内置清单端点保持空，符合零网络红线）；
-  /// 3. [kDefaultModelManifest]（纯元数据，URL 空，最终回退）。
-  Future<List<ModelInfo>> fetchManifest({bool force = false}) async {
-    if (!force && _cache != null) return _cache!;
+  /// 资源清单声明的版本号（`assets/models/manifest.json` 的 `version`）；无则空串。
+  String assetVersion = '';
 
+  /// 拉取模型清单（**资源优先**；[refreshFromRemote] 时后台尝试远程覆盖）。
+  ///
+  /// [force] 为 true 时忽略缓存重新读取资源清单。
+  Future<List<ModelInfo>> fetchManifest({
+    bool force = false,
+    bool refreshFromRemote = false,
+  }) async {
+    if (!force && _cache != null) {
+      if (refreshFromRemote) _refreshInBackground();
+      return _cache!;
+    }
+
+    final List<ModelInfo> assets = await _tryLoadAssets();
+    if (assets.isNotEmpty) {
+      _cache = assets;
+      usingBuiltIn = true;
+      if (refreshFromRemote) _refreshInBackground();
+      return assets;
+    }
+
+    // 资源不可用（例如裁剪掉 assets 的构建）：退而尝试远程，最后用纯元数据兜底。
     final List<ModelInfo> remote = await _tryFetchRemote();
     if (remote.isNotEmpty) {
       _cache = remote;
@@ -294,29 +328,42 @@ class ModelManifestService {
       return remote;
     }
 
-    final List<ModelInfo> assets = await _tryLoadAssets();
-    if (assets.isNotEmpty) {
-      _cache = assets;
-      usingBuiltIn = true;
-      return assets;
-    }
-
-    // 远程与 assets 均不可用：回退内置离线清单（纯元数据，端点空）。
     _cache = kDefaultModelManifest;
     usingBuiltIn = true;
     return kDefaultModelManifest;
   }
 
-  /// 从 assets 内置 manifest 加载模型清单（含真实下载 URL，零网络红线合规：
+  /// 后台尝试用远程清单覆盖缓存（**不阻塞调用方**，失败静默）。
+  void _refreshInBackground() {
+    if (endpoints.isEmpty || refreshing) return;
+    refreshing = true;
+    unawaited(
+      () async {
+        try {
+          final List<ModelInfo> remote = await _tryFetchRemote();
+          if (remote.isNotEmpty) {
+            _cache = remote;
+            usingBuiltIn = false;
+          }
+        } finally {
+          refreshing = false;
+        }
+      }(),
+    );
+  }
+
+  /// 从 assets 内置 manifest 加载模型清单（含真实下载 URL；零网络红线合规：
   /// URL 在资源文件而非 lib/ 源码，且仍为 GET-only、用户显式触发下载）。
   Future<List<ModelInfo>> _tryLoadAssets() async {
     try {
-      final String json =
-          await rootBundle.loadString('assets/model_manifest.json');
+      final String json = await rootBundle.loadString(assetPath);
       final dynamic decoded = jsonDecode(json);
       final List<dynamic> list = decoded is Map
           ? (decoded['models'] as List? ?? <dynamic>[])
           : (decoded is List ? decoded : <dynamic>[]);
+      if (decoded is Map) {
+        assetVersion = (decoded['version'] as String?) ?? '';
+      }
       return <ModelInfo>[
         for (final dynamic item in list)
           if (item is Map<String, dynamic>) ModelInfo.fromJson(item),

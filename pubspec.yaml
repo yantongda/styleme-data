@@ -115,7 +115,9 @@ flutter:
     - assets/standard_library/
     # 预置标签库（衣橱录入标签兜底系统）：品类 / 风格 / 颜色 / 材质。
     - assets/preset_tags.json
-    # 模型下载清单（含 ASR 等离线模型真实下载 URL，lib/ 内置清单端点保持空）。
-    - assets/model_manifest.json
+    # 模型下载清单（LLM / ASR / TTS 的真实下载 URL）。
+    # URL 放在**资源文件**而非 lib/ 源码，以维持「lib/ 零网络字面量」的红线；
+    # 仍为 GET-only，且只在用户显式同意后触发。
+    - assets/models/
     # 合规文档：开源许可证（NOTICE）与隐私政策（应用内可查看）。
     - assets/notices/

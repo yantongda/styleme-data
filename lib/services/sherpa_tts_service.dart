@@ -21,7 +21,7 @@ import 'voice_service.dart';
 ///   本地播放，全程端侧，无任何网络请求。
 ///
 /// 零网络红线：合成与播放全部本地完成；模型下载端点默认空（见
-/// assets/model_manifest.json），未配置不发起请求。
+/// assets/models/manifest.json），未配置不发起请求。
 ///
 /// 降级：模型未下载 / 加载失败 / 播放异常时自动回退系统原生 [VoiceService]
 /// （flutter_tts），保证「始终能发声」。
