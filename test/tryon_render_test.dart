@@ -144,6 +144,12 @@ void main() {
   String p(String name) => '${tmp.path}${Platform.pathSeparator}$name';
 
   setUpAll(() {
+    // 清空历史产物：编号曾调整过，残留的旧 PNG 会与本次结果混淆、误导验收。
+    if (outDir.existsSync()) {
+      for (final FileSystemEntity e in outDir.listSync()) {
+        if (e is File && e.path.endsWith('.png')) e.deleteSync();
+      }
+    }
     outDir.createSync(recursive: true);
     tmp = Directory.systemTemp.createTempSync('styleme_render_');
     normTopPath = p('norm_top.png');
