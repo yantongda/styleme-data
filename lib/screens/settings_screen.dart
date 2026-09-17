@@ -17,6 +17,7 @@ import '../models/ecommerce_settings.dart';
 import '../models/model_version.dart';
 import '../services/ecommerce_service.dart';
 import '../services/product_catalog_service.dart';
+import '../services/lora_training_service.dart';
 import '../services/trend_download_service.dart';
 import '../widgets/section_card.dart';
 
@@ -130,6 +131,9 @@ class SettingsScreen extends ConsumerWidget {
           const SizedBox(height: 16),
           // 趋势数据：styleme-data 仓库的公开趋势 JSON（默认关闭，显式开启才联网）。
           const _TrendCard(),
+          const SizedBox(height: 16),
+          // 个性化（LoRA）：反馈数据导出 + 适配器导入（训练在端外完成）。
+          const _LoraCard(),
           const SizedBox(height: 16),
           // 模型管理（唯一入口）：下载 / 扫描加载 / 使用 / 删除 + 离线声明。
           _buildModelManageCard(context, theme, ref),
@@ -989,6 +993,189 @@ class _VoicePrivacyCardState extends ConsumerState<_VoicePrivacyCard> {
             '隐私说明：语音识别强制端侧（onDevice）、TTS 本地合成，'
             '识别与合成不发送任何数据到服务器。',
             style: theme.textTheme.bodySmall,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 个性化（LoRA）卡片：端侧反馈数据 → 训练集导出 → 适配器导回。
+///
+/// 诚实边界：llama.cpp 端侧不支持**训练**（llama_cpp_dart 0.2.2 也未封装
+/// adapter 加载 API），训练在端外完成；本卡完成「导出 JSONL / 导入适配器 /
+/// 登记（LlmEngineConfig.loraPath 预留）」三件事。
+class _LoraCard extends ConsumerStatefulWidget {
+  const _LoraCard();
+
+  @override
+  ConsumerState<_LoraCard> createState() => _LoraCardState();
+}
+
+class _LoraCardState extends ConsumerState<_LoraCard> {
+  bool _busy = false;
+  String? _adapterPath;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    final String? path =
+        await LoraTrainingService.instance.loraAdapterPath();
+    if (!mounted) return;
+    setState(() => _adapterPath = path);
+  }
+
+  Future<void> _export() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final (String path, int count) =
+          await LoraTrainingService.instance.exportTrainingJsonl();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            count == 0
+                ? '暂无反馈样本：先在推荐里多接受 / 拒绝几套搭配'
+                : '已导出 $count 条训练样本：$path',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _import() async {
+    final TextEditingController ctrl = TextEditingController();
+    final String? path = await showDialog<String>(
+      context: context,
+      builder: (BuildContext c) => AlertDialog(
+        title: const Text('导入 LoRA 适配器'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            const Text(
+              '把端外训练产出的适配器（.gguf）放到手机任意位置，'
+              '在此粘贴完整路径。导入后会覆盖现有适配器。',
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: ctrl,
+              autofocus: true,
+              decoration: const InputDecoration(
+                labelText: '适配器路径',
+                hintText: '/storage/emulated/0/Download/adapter.gguf',
+                isDense: true,
+              ),
+            ),
+          ],
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.pop(c),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, ctrl.text.trim()),
+            child: const Text('导入'),
+          ),
+        ],
+      ),
+    );
+    if (path == null || path.isEmpty || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await LoraTrainingService.instance.importLoraAdapter(path);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('适配器已导入（模型加载支持待库升级后生效）')),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('导入失败：$e')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+        await _refresh();
+      }
+    }
+  }
+
+  Future<void> _clear() async {
+    await LoraTrainingService.instance.clearLoraAdapter();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('已清除适配器')),
+    );
+    await _refresh();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final int sampleCount = ref.watch(personalizationProvider).sampleCount;
+    return SectionCard(
+      title: '个性化（LoRA）',
+      subtitle: '端侧反馈数据 → 离线训练 → 适配器导回（数据不出设备）',
+      children: <Widget>[
+        _InfoRow('反馈样本', '$sampleCount 条'),
+        _InfoRow(
+          'LoRA 适配器',
+          _adapterPath == null ? '未导入' : '已导入',
+        ),
+        _InfoRow(
+          '模型加载支持',
+          LoraTrainingService.kLoraLoadSupported ? '可用' : '待 llama_cpp_dart 升级',
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _busy ? null : _export,
+                icon: const Icon(Icons.file_download_outlined),
+                label: const Text('导出训练数据'),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: _busy ? null : _import,
+                icon: const Icon(Icons.file_upload_outlined),
+                label: const Text('导入适配器'),
+              ),
+            ),
+          ],
+        ),
+        if (_adapterPath != null) ...<Widget>[
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: theme.colorScheme.error,
+              ),
+              onPressed: _busy ? null : _clear,
+              icon: const Icon(Icons.delete_outline),
+              label: const Text('清除适配器'),
+            ),
+          ),
+        ],
+        const SizedBox(height: 8),
+        Text(
+          '流程：导出 JSONL → 在电脑上用任意 LoRA 训练工具微调 Qwen2.5 → '
+          '把 adapter.gguf 导回本应用。当前库版本暂不支持加载适配器，'
+          '导入后自动登记、库升级即生效。',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
       ],

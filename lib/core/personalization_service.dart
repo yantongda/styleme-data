@@ -57,6 +57,9 @@ class PersonalizationService extends ChangeNotifier {
   int? _trainingEtaSec;
 
   int get sampleCount => _samples.length;
+
+  /// 全部样本（只读视图；供 LoRA 训练数据导出等消费方使用）。
+  List<PersonalizationSample> get samples => List<PersonalizationSample>.unmodifiable(_samples);
   DateTime? get lastTrainedAt => _lastTrainedAt;
   bool get isTraining => _training;
   bool get isModelReady => _model != null;

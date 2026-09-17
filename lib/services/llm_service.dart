@@ -7,6 +7,7 @@ import '../core/constants.dart';
 import '../core/device_utils.dart';
 import '../core/local_llm.dart';
 import '../core/llm_isolate.dart';
+import 'lora_training_service.dart';
 import '../core/model_paths.dart';
 import '../core/model_type.dart';
 import '../models/wardrobe_item.dart';
@@ -61,6 +62,12 @@ class LLMService {
   /// 测试注入：自定义降级生成器（默认 [LocalLlm.generate] 规则推理）。
   Future<String> Function(String prompt)? fallbackGenerator;
 
+  /// 当前登记的 LoRA 适配器路径（ensureLoaded 时刷新；null = 无）。
+  ///
+  /// 预留字段：llama_cpp_dart 0.2.2 未封装 adapter API，当前仅随
+  /// [LlmEngineConfig.loraPath] 下发到 isolate（不消费）；库升级后生效。
+  String? loraPath;
+
   // ==================== 引擎配置 ====================
 
   /// 构建推理引擎配置：依据设备能力自适应。
@@ -97,6 +104,7 @@ class LLMService {
       topK: 40,
       topP: 0.9,
       penaltyRepeat: 1.1,
+      loraPath: loraPath,
       libraryPath: LlmEngineConfig.defaultLibraryPath(),
     );
   }
@@ -114,6 +122,12 @@ class LLMService {
   /// - 加载失败 / 超时：记录 [lastError]，返回 false（规则引擎兜底）。
   Future<bool> ensureLoaded() async {
     if (_client.isLoaded) return true;
+    // 刷新 LoRA 适配器登记（未导入为 null，不影响加载）。
+    try {
+      loraPath = await LoraTrainingService.instance.loraAdapterPath();
+    } catch (_) {
+      loraPath = null;
+    }
     final String? path =
         await (modelPathResolver?.call() ?? _resolveModelPath());
     if (path == null) {

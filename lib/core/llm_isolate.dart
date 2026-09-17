@@ -53,6 +53,12 @@ class LlmEngineConfig {
   /// 原生库名（Android 为 `libmtmd.so`；其余平台 null = 进程内符号）。
   final String? libraryPath;
 
+  /// LoRA 适配器路径（个性化微调，null = 不加载）。
+  ///
+  /// **预留字段**：llama_cpp_dart 0.2.2 尚未封装 llama.cpp 的 adapter API，
+  /// worker 侧当前只记录不消费；库升级封装后在此直接生效（零改动接入）。
+  final String? loraPath;
+
   const LlmEngineConfig({
     required this.modelPath,
     this.nCtx = 1024,
@@ -65,6 +71,7 @@ class LlmEngineConfig {
     this.topP = 0.9,
     this.penaltyRepeat = 1.1,
     this.libraryPath,
+    this.loraPath,
   });
 
   /// 按平台推导默认原生库名：Android 为 llama.cpp 的 mtmd 合并库，
@@ -83,6 +90,7 @@ class LlmEngineConfig {
     double? topP,
     double? penaltyRepeat,
     String? libraryPath,
+    String? loraPath,
   }) {
     return LlmEngineConfig(
       modelPath: modelPath,
@@ -96,6 +104,7 @@ class LlmEngineConfig {
       topP: topP ?? this.topP,
       penaltyRepeat: penaltyRepeat ?? this.penaltyRepeat,
       libraryPath: libraryPath ?? this.libraryPath,
+      loraPath: loraPath ?? this.loraPath,
     );
   }
 }
