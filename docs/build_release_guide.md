@@ -31,6 +31,10 @@ keytool -genkey -v -keystore android/app/upload-key.jks \
   -keyalg RSA -keysize 2048 -validity 10000 -alias upload
 ```
 
+> ✅ **已完成（2026-09-17）**：本机已生成 `android/app/upload-key.jks`（alias `upload`，RSA 2048，有效期 10000 天），证书 SHA-256：
+> `E2:06:49:E5:69:44:E7:99:97:B6:C8:B3:DD:CD:A3:39:35:47:11:09:A1:DC:66:DB:6A:4F:27:8A:06:E3:A0:52`
+> **务必备份** `android/app/upload-key.jks` 与 `android/key.properties`（密钥与密码丢失 = 永久无法更新应用）。
+
 会提示输入：
 - keystore 密码
 - 你的姓名 / 组织等（填真实信息）
@@ -48,6 +52,8 @@ storeFile=app/upload-key.jks   # 相对 android/ 目录
 ```
 
 将 `key.properties` 加入 `.gitignore`。
+
+> ✅ **已完成**：本机 `android/key.properties` 已配置并加入 `.gitignore`（永不入库）；入库模板见 `android/key.properties.example`。
 
 ### 2.3 配置 signingConfig
 
@@ -185,7 +191,7 @@ iOS 17+ 上架要求 `PrivacyInfo.xcprivacy`。在 `ios/Runner/` 下创建：
 </plist>
 ```
 
-Xcode 中添加：File → Add Files to "Runner" → 选此文件 → Target 勾选 Runner。
+> ✅ **已完成（2026-09-17）**：`ios/Runner/PrivacyInfo.xcprivacy` 已创建并注册进 `Runner.xcodeproj/project.pbxproj`（Runner target → Resources），Codemagic / Xcode 云构建无需手动添加。
 
 ### 3.3 构建命令
 

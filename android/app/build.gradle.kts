@@ -1,3 +1,14 @@
+import java.io.FileInputStream
+import java.util.Properties
+
+// Release 签名：读取 android/key.properties（本地文件，不入 git）。
+// 缺失时（全新 clone / CI）回退 debug 签名，保证任何环境都能出包。
+val keystoreProperties = Properties()
+val keystorePropertiesFile = rootProject.file("key.properties")
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+}
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -18,6 +29,16 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // Release 签名（见 docs/build_release_guide.md 2.3）。
+    signingConfigs {
+        create("release") {
+            keyAlias = keystoreProperties["keyAlias"] as String?
+            keyPassword = keystoreProperties["keyPassword"] as String?
+            storeFile = keystoreProperties["storeFile"]?.let { file(it) }
+            storePassword = keystoreProperties["storePassword"] as String?
+        }
+    }
+
     defaultConfig {
         // 应用唯一标识（包名）：com.styleme.app
         applicationId = "com.styleme.app"
@@ -36,9 +57,13 @@ android {
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // 已配置上传密钥（android/key.properties + app/upload-key.jks，
+            // 详见 docs/build_release_guide.md 2.1/2.2）；密钥缺失时回退
+            // debug 签名，保证全新 clone / CI 无密钥也能构建。
+            signingConfig = if (keystorePropertiesFile.exists())
+                signingConfigs.getByName("release")
+            else
+                signingConfigs.getByName("debug")
         }
     }
 }
