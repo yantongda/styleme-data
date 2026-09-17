@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../core/body_metrics.dart';
 import '../core/constants.dart';
@@ -13,6 +16,10 @@ import '../providers/pose_provider.dart';
 import '../providers/recommendation_provider.dart';
 import '../providers/user_provider.dart';
 import '../services/fit_calculator.dart';
+import '../services/garment_keypoints.dart';
+import '../services/garment_standardizer.dart';
+import '../services/mesh_warp.dart';
+import '../services/pose_anchors.dart';
 import '../services/pose_auto_switcher.dart';
 import '../services/pose_scorer.dart';
 import '../widgets/body_model_canvas.dart';
@@ -60,6 +67,14 @@ class _FitPreviewScreenState extends ConsumerState<FitPreviewScreen> {
 
   /// 当前 POSE 的开始时间（用于向偏好学习器上报停留时长）。
   DateTime _poseStartedAt = DateTime.now();
+
+  /// POSE 网格变形缓存：`<itemId>@<poseId>` → 变形后 PNG 路径。
+  ///
+  /// 切姿势时按需在后台 isolate 变形并落盘临时目录；同一姿势重复进入零开销。
+  final Map<String, String> _warpedCache = <String, String>{};
+
+  /// 正在变形的 key（防止重复提交 isolate 任务）。
+  final Set<String> _warping = <String>{};
 
   @override
   void initState() {
@@ -129,6 +144,58 @@ class _FitPreviewScreenState extends ConsumerState<FitPreviewScreen> {
     });
   }
 
+  /// 衣物在当前 POSE 下的网格变形图路径；无骨架 / 未完成时返回 null（回退原标准化图）。
+  ///
+  /// 仅对「有骨架 + 有标准化图」的躯干类单品生效（鞋与配饰不参与变形）。
+  /// 变形在后台 isolate 进行，完成后 setState 换图；结果按
+  /// `<itemId>@<poseId>` 缓存。
+  String? _warpedPathFor(WardrobeItem it) {
+    final GarmentSkeleton? skeleton = it.garmentSkeleton;
+    if (skeleton == null || it.standardizedImagePath.isEmpty) return null;
+    if (it.category != 'top' &&
+        it.category != 'outer' &&
+        it.category != 'bottom') {
+      return null; // 鞋 / 配饰只贴图，不做躯干语义的变形。
+    }
+    final String key = '${it.id}@$_poseId';
+    if (!_warpedCache.containsKey(key) && !_warping.contains(key)) {
+      _warping.add(key);
+      unawaited(_warpToPose(it, skeleton, key));
+    }
+    return _warpedCache[key];
+  }
+
+  /// 后台 isolate：把衣物标准图按「自身骨架 → POSE 锚点」做 MLS 网格变形，
+  /// 落盘临时目录后刷新 UI。失败保持原标准化图，不影响可用性。
+  Future<void> _warpToPose(
+    WardrobeItem it,
+    GarmentSkeleton skeleton,
+    String key,
+  ) async {
+    try {
+      final File src = File(it.standardizedImagePath);
+      if (!src.existsSync()) return;
+      final Uint8List bytes = await src.readAsBytes();
+      final Uint8List warped = await warpMeshToPosePng(
+        sourcePng: bytes,
+        sourceAnchors: skeleton.torsoAnchors,
+        targetAnchors:
+            poseAnchorList(_poseId, withSleeves: skeleton.hasSleeves),
+        outWidth: kGarmentStdWidth,
+        outHeight: kGarmentStdHeight,
+      );
+      final Directory tmp = await getTemporaryDirectory();
+      final File out = File('${tmp.path}/pose_${it.id}_$_poseId.png');
+      out.writeAsBytesSync(warped);
+      if (!mounted) return;
+      setState(() => _warpedCache[key] = out.path);
+    } catch (_) {
+      // 变形失败：静默回退原标准化图。
+    } finally {
+      _warping.remove(key);
+    }
+  }
+
   /// 当前 POSE 模板。
   PoseTemplate get _pose => poseById(_poseId);
 
@@ -174,6 +241,10 @@ class _FitPreviewScreenState extends ConsumerState<FitPreviewScreen> {
       // 躯干类必须有有效长度才能落位；鞋 / 配饰不依赖长度。
       if (type != null && length <= 0) continue;
       final (String?, bool) image = _displayImage(it);
+      final String? warped = _warpedPathFor(it);
+      // 新标准化管线（有骨架）的图是满幅标准画布，按真实尺寸直接贴图；
+      // 旧归一化图（主体只占画布 2/3）才需要 kCoverageCompensation 放大。
+      final bool normalized = it.garmentSkeleton != null ? false : image.$2;
       layers.add(
         GarmentLayer(
           type: type ?? FitGarmentType.top,
@@ -184,8 +255,8 @@ class _FitPreviewScreenState extends ConsumerState<FitPreviewScreen> {
           ),
           category: it.category,
           subcategory: subcategoryLabel(it.category, it.subcategory),
-          imagePath: image.$1,
-          isNormalized: image.$2,
+          imagePath: warped ?? image.$1,
+          isNormalized: normalized,
           fallbackColor: _fallbackColorOf(it),
         ),
       );

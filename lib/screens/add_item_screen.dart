@@ -19,6 +19,8 @@ import '../models/storage_furniture.dart';
 import '../models/wardrobe_item.dart';
 import '../providers/wardrobe_provider.dart';
 import '../services/external_camera_service.dart';
+import '../services/garment_keypoints.dart';
+import '../services/garment_standardizer.dart';
 import '../services/image_recognition_service.dart';
 import '../services/offline_asr_service.dart';
 import '../services/permission_service.dart';
@@ -254,6 +256,11 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
   bool _saving = false;
   // 拍照引导框是否已对准（拍摄成功后变绿）。
   bool _guideAligned = false;
+  // 服装标准化（v16 管线）：去背拉正的标准图 + 衣物骨架，
+  // 供试穿预览做 POSE 网格变形；空值表示未生成（回退整图缩放）。
+  String _standardizedImagePath = '';
+  GarmentSkeleton? _garmentSkeleton;
+  bool _standardizing = false;
 
   // -------- 标签兜底系统（AI 就位前快速录入）--------
   // 四个维度的选中集合：品类 / 颜色为单选，材质 / 风格为多选。
@@ -352,6 +359,9 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
     _mShoulderController.text = _fmtCm(item.measurements.shoulderCm);
     _mPantController.text = _fmtCm(item.measurements.pantCm);
     _mDressController.text = _fmtCm(item.measurements.dressCm);
+    // 标准化产物回填（旧数据可能为空）。
+    _standardizedImagePath = item.standardizedImagePath;
+    _garmentSkeleton = item.garmentSkeleton;
   }
 
   /// 尺寸显示格式：null → 空串；整数省小数（如 68 而非 68.0）。
@@ -416,6 +426,9 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
       setState(() {
         _imagePath = imagePath;
         _thumbPath = thumbPath;
+        // 换新图：旧标准化产物作废，待下方重新生成。
+        _standardizedImagePath = '';
+        _garmentSkeleton = null;
       });
 
       // 录入去重：计算 phash 并比对，疑似重复则弹窗确认。
@@ -445,6 +458,10 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
       // 图像识别自动填充：图案（纯色/条纹/格纹/印花）+ 必要时主色（不联网）。
       await _autoFillFromRecognition(picked);
 
+      // 服装标准化：去背 + 外接矩形拉正到标准画布 + 提取衣物骨架
+      // （全本地零网络，供试穿预览 POSE 网格变形；失败不阻断录入）。
+      await _standardizePicked(picked);
+
       // 拍照引导：拍摄成功后标记对准（引导框变绿），并自动估算尺寸。
       if (_imagePath.isNotEmpty) {
         _autoFillMeasurementsFromCategory();
@@ -466,6 +483,31 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
       }
     } finally {
       if (mounted) setState(() => _processingImage = false);
+    }
+  }
+
+  /// 服装标准化：去背 + 拉正到 800×1066 标准画布 + 提取衣物骨架。
+  ///
+  /// 结果随保存写入 `standardized_image_path` / `garment_skeleton` 列；
+  /// 任一步失败保持空值（试穿预览自动回退整图缩放），绝不阻断录入。
+  Future<void> _standardizePicked(File picked) async {
+    if (_imagePath.isEmpty) return;
+    setState(() => _standardizing = true);
+    try {
+      final GarmentStandardizationResult result =
+          await GarmentStandardizer.instance.standardize(
+        picked,
+        outDir: File(_imagePath).parent,
+      );
+      if (!mounted) return;
+      setState(() {
+        _standardizedImagePath = result.standardizedImagePath;
+        _garmentSkeleton = result.skeleton;
+      });
+    } catch (_) {
+      // 标准化失败不阻断录入；保持空值，试穿预览自动回退。
+    } finally {
+      if (mounted) setState(() => _standardizing = false);
     }
   }
 
@@ -733,6 +775,14 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
           measurements: measurements,
           imagePath: hasNewImage ? _imagePath : _editing!.imagePath,
           thumbPath: hasNewImage ? _thumbPath : _editing!.thumbPath,
+          standardizedImagePath: hasNewImage
+              ? _standardizedImagePath
+              : _editing!.standardizedImagePath,
+          // 注：copyWith 无法显式置 null——新图标准化失败时旧骨架暂留，
+          // 但试穿变形同时要求 standardizedImagePath 非空，不会误用；
+          // 下次成功标准化会覆盖。
+          garmentSkeleton:
+              hasNewImage ? _garmentSkeleton : _editing!.garmentSkeleton,
           storageRoom: _storageRoom ?? '',
           storageFurniture: _storageFurniture ?? '',
           storageZone: _storageZone ?? '',
@@ -765,6 +815,8 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
           measurements: measurements,
           imagePath: _imagePath,
           thumbPath: _thumbPath,
+          standardizedImagePath: _standardizedImagePath,
+          garmentSkeleton: _garmentSkeleton,
           storageRoom: _storageRoom ?? '',
           storageFurniture: _storageFurniture ?? '',
           storageZone: _storageZone ?? '',
@@ -891,22 +943,22 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
               _photoPlaceholder(theme),
             // 品类虚线引导框（对准后变绿）。
             Positioned.fill(child: _buildGuideOverlay()),
-            // 选图后的处理进度遮罩。
-            if (_processingImage)
+            // 选图后的处理 / 标准化进度遮罩。
+            if (_processingImage || _standardizing)
               Positioned.fill(
                 child: Container(
                   decoration: BoxDecoration(
                     color: Colors.black38,
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: const Column(
+                  child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: <Widget>[
-                      CircularProgressIndicator(color: Colors.white),
-                      SizedBox(height: 8),
+                      const CircularProgressIndicator(color: Colors.white),
+                      const SizedBox(height: 8),
                       Text(
-                        '处理中…',
-                        style: TextStyle(color: Colors.white),
+                        _standardizing ? '生成标准化图…' : '处理中…',
+                        style: const TextStyle(color: Colors.white),
                       ),
                     ],
                   ),
@@ -919,7 +971,7 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
           children: <Widget>[
             Expanded(
               child: OutlinedButton.icon(
-                onPressed: _processingImage
+                onPressed: (_processingImage || _standardizing)
                     ? null
                     : () => _pickImage(ImageSource.camera),
                 icon: const Icon(Icons.camera_alt_outlined),
@@ -929,7 +981,7 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
             const SizedBox(width: 12),
             Expanded(
               child: OutlinedButton.icon(
-                onPressed: _processingImage
+                onPressed: (_processingImage || _standardizing)
                     ? null
                     : () => _pickImage(ImageSource.gallery),
                 icon: const Icon(Icons.photo_library_outlined),
