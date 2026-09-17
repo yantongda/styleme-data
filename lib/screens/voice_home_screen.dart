@@ -9,6 +9,7 @@ import '../core/holidays_cn.dart';
 import '../core/weather_prefs.dart';
 import '../core/database_helper.dart';
 import '../core/body_shape.dart';
+import '../core/care_voice_parser.dart';
 import '../core/lifecycle_command_parser.dart';
 import '../core/local_llm.dart';
 import '../core/pose_voice_parser.dart';
@@ -33,6 +34,7 @@ import '../providers/voice_provider.dart';
 import '../providers/wardrobe_provider.dart';
 import '../providers/model_scan_provider.dart';
 import '../providers/pose_provider.dart';
+import '../services/care_knowledge.dart';
 import '../services/location_service.dart';
 import '../services/temporary_location_service.dart';
 import '../services/organize_service.dart';
@@ -213,6 +215,10 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
     // 1') 整理衣服类指令（位置管理，语音优先）。
     if (await _tryMaintenanceCommand(text, wardrobe)) return;
 
+    // 1'') 护理语音（「这件怎么洗 / 毛衣怎么洗」）。必须在统一指令表之前：
+    // 含「这件」的护理指令会被 itemCommand 的意图词吃掉而误入替换流程。
+    if (await _tryCareVoice(text)) return;
+
     // 2~5) 统一指令表（与试衣镜两端零差异解析）。
     final VoiceCommand cmd = parseVoiceCommand(text);
     switch (cmd.intent) {
@@ -249,6 +255,69 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
         _recommendByText(text);
         return;
     }
+  }
+
+  // -------- 护理语音（「这件怎么洗」） --------
+
+  /// 护理语音分发：返回是否命中。
+  ///
+  /// - 点名材质 / 品类（如「毛衣怎么洗」）→ 直接播报该材质护理要点；
+  /// - 未点名（如「这件怎么洗」）→ 播报洗衣篮最近一件的建议；
+  /// - 洗衣篮为空 → 播报通用洗护三原则并引导用户点名材质。
+  Future<bool> _tryCareVoice(String text) async {
+    final CareVoiceIntent intent = parseCareVoiceCommand(text);
+    if (!intent.matched) return false;
+
+    final CareKnowledgeService care = CareKnowledgeService.instance;
+    await care.ensureLoaded();
+
+    // 1) 用户点名材质 / 品类 → 直接匹配知识库播报。
+    if (intent.materialHint.isNotEmpty) {
+      final List<CareMaterialEntry> hits = CareKnowledgeService.matchMaterials(
+        care.data.materials,
+        intent.materialHint,
+      );
+      if (hits.isNotEmpty) {
+        _speak(_careSpeech(hits.first, topicLabel: intent.materialHint));
+        return true;
+      }
+    }
+
+    // 2) 未点名 → 洗衣篮最近一件（「这件」最常指准备洗的衣服）。
+    final List<(WardrobeItem, String)> pending =
+        await LocationService.instance.pendingLaundryItems();
+    if (pending.isNotEmpty) {
+      final WardrobeItem it = pending.first.$1;
+      final List<CareMaterialEntry> hits =
+          CareKnowledgeService.matchMaterials(care.data.materials, it.material);
+      final String name = it.name.isEmpty ? '这件衣物' : it.name;
+      if (hits.isNotEmpty) {
+        _speak('洗衣篮里的$name：${_careSpeech(hits.first)}');
+      } else {
+        _speak('洗衣篮里的$name还没有材质信息，编辑时补上材质，'
+            '或直接告诉我，比如「毛衣怎么洗」。');
+      }
+      return true;
+    }
+
+    // 3) 兜底：通用洗护三原则 + 引导点名材质。
+    _speak('没有指定衣物时，记住三点：深浅色分开洗，水温不超四十度，'
+        '彻底晾干再收纳。也可以说「毛衣怎么洗」，我告诉你具体洗法。');
+    return true;
+  }
+
+  /// 把一条材质知识压缩成适合 TTS 播报的短句（要点各取前 1~2 条）。
+  String _careSpeech(CareMaterialEntry m, {String? topicLabel}) {
+    final String head = (topicLabel == null || topicLabel.isEmpty)
+        ? '${m.label}衣物'
+        : topicLabel;
+    final String wash = m.wash.take(2).join('；');
+    final String dry = m.dry.take(1).join();
+    final String warn = m.warn.take(1).join();
+    final String freq =
+        m.washFrequency.isEmpty ? '' : '${m.washFrequency}。';
+    return '$head的洗护要点：洗涤，$wash。晾晒，$dry。'
+        '${warn.isEmpty ? '' : '注意，$warn。'}$freq';
   }
 
   /// 导航指令：衣橱 / 设置 / 档案 / 录入。返回是否命中。
