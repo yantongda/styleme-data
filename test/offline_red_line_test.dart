@@ -50,14 +50,16 @@ void main() {
         .toList();
     expect(files, isNotEmpty, reason: 'lib/ 应有源码文件');
 
-    /// 已文档化的网络例外：以下文件允许 `HttpClient`（均 GET-only、端点默认空、
-    /// 配置前零网络、不携带用户数据）：电商商品下载 / 匿名上报 / 模型文件下载 /
-    /// 模型清单下载（见下方专项断言）。`.post(`/`.upload(`/`http://` 等仍全局禁止。
+    /// 已文档化的网络例外：以下文件允许 `HttpClient`（均 GET-only、端点默认空 /
+    /// 默认关闭，配置前零网络、不携带用户数据）：电商商品下载 / 匿名上报 /
+    /// 模型文件下载 / 模型清单下载 / 趋势数据下载（见下方专项断言）。
+    /// `.post(`/`.upload(`/`http://` 等仍全局禁止。
     const Set<String> kHttpClientExceptions = <String>{
       'lib/services/product_catalog_service.dart',
       'lib/services/ecommerce_analytics_service.dart',
       'lib/services/model_download_service.dart',
       'lib/services/model_manifest_service.dart',
+      'lib/services/trend_download_service.dart',
     };
 
     final List<String> violations = <String>[];
@@ -170,5 +172,20 @@ void main() {
     // 模型清单端点默认必须为空（配置前零网络）。
     expect(modelManifest.contains('kModelManifestUrls = <String>['), isTrue,
         reason: '模型清单端点默认必须为空（零网络）');
+
+    // 趋势下载：默认关闭 + GET-only（styleme-data 趋势 JSON）。
+    final String trend =
+        File('lib/services/trend_download_service.dart').readAsStringSync();
+    expect(trend.contains('kTrendDefaultEnabled = false'), isTrue,
+        reason: '趋势下载默认必须关闭（配置前零网络）');
+    expect(trend.contains('.post('), isFalse,
+        reason: '网络例外仅允许 GET，禁止 POST');
+    expect(trend.contains('.upload('), isFalse,
+        reason: '网络例外仅允许 GET，禁止上传');
+    expect(trend.contains('getUrl'), isTrue, reason: '趋势下载应使用 GET');
+    // lib/ 不得包含 URL 字面量（趋势地址只存在于资产清单）——由上方
+    // 「http:// / https://」全局扫描保证，此处冗余断言趋势文件本身。
+    expect(trend.contains('http://'), isFalse, reason: 'lib/ 零 URL 字面量');
+    expect(trend.contains('https://'), isFalse, reason: 'lib/ 零 URL 字面量');
   });
 }

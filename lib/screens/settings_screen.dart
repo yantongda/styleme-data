@@ -17,6 +17,7 @@ import '../models/ecommerce_settings.dart';
 import '../models/model_version.dart';
 import '../services/ecommerce_service.dart';
 import '../services/product_catalog_service.dart';
+import '../services/trend_download_service.dart';
 import '../widgets/section_card.dart';
 
 /// 设置页：性能模式选择 + 设备信息 + 降级状态总览。
@@ -126,6 +127,9 @@ class SettingsScreen extends ConsumerWidget {
           const SizedBox(height: 16),
           // 电商推荐：一个总开关控制商品下载 / 推荐 / 展示点击统计 / 匿名上报。
           const _EcommerceCard(),
+          const SizedBox(height: 16),
+          // 趋势数据：styleme-data 仓库的公开趋势 JSON（默认关闭，显式开启才联网）。
+          const _TrendCard(),
           const SizedBox(height: 16),
           // 模型管理（唯一入口）：下载 / 扫描加载 / 使用 / 删除 + 离线声明。
           _buildModelManageCard(context, theme, ref),
@@ -989,6 +993,242 @@ class _VoicePrivacyCardState extends ConsumerState<_VoicePrivacyCard> {
         ),
       ],
     );
+  }
+}
+
+/// 趋势数据卡片：对接 styleme-data 仓库的公开趋势 JSON。
+///
+/// 隐私语义（与电商卡同一策略）：
+/// - 默认关闭（kTrendDefaultEnabled = false），配置前零网络；
+/// - 首次开启展示隐私说明（仅 GET 下载公开趋势文件，不携带个人信息）；
+/// - 「立即更新」才发起请求；关闭后不再访问，已下载数据可保留或清除。
+class _TrendCard extends ConsumerStatefulWidget {
+  const _TrendCard();
+
+  @override
+  ConsumerState<_TrendCard> createState() => _TrendCardState();
+}
+
+class _TrendCardState extends ConsumerState<_TrendCard> {
+  bool _enabled = false;
+  bool _loaded = false;
+  bool _updating = false;
+  String? _lastUpdated;
+  int _itemCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final TrendDownloadService svc = TrendDownloadService.instance;
+    final bool enabled = await svc.isEnabled();
+    final String? last = await svc.lastUpdatedAt();
+    if (!mounted) return;
+    setState(() {
+      _enabled = enabled;
+      _lastUpdated = last;
+      _loaded = true;
+    });
+    await _refreshStats();
+  }
+
+  Future<void> _refreshStats() async {
+    final List<(String, List<TrendItem>)> local =
+        await TrendDownloadService.instance.loadLocal();
+    if (!mounted) return;
+    setState(() {
+      _itemCount = local.fold<int>(0, (int sum, e) => sum + e.$2.length);
+    });
+  }
+
+  Future<void> _onToggle(bool value) async {
+    final TrendDownloadService svc = TrendDownloadService.instance;
+    final bool needNotice = value && !(await svc.noticeShown());
+    if (!mounted) return;
+    if (needNotice) {
+      final bool? agreed = await showDialog<bool>(
+        context: context,
+        builder: (BuildContext c) => AlertDialog(
+          title: const Text('开启趋势数据'),
+          content: const Text(
+            '开启后，仅当你点「立即更新」时，应用会从公开代码仓库'
+            '（styleme-data）下载流行趋势文本（GET 请求），不携带任何个人'
+            '信息；不开启则完全零网络。趋势数据仅保存在本机。',
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('同意并开启'),
+            ),
+          ],
+        ),
+      );
+      if (agreed != true || !mounted) return;
+      await svc.setNoticeShown();
+    }
+    await svc.setEnabled(value);
+    if (!mounted) return;
+    setState(() => _enabled = value);
+  }
+
+  Future<void> _updateNow() async {
+    if (_updating) return;
+    setState(() => _updating = true);
+    try {
+      final List<TrendFetchResult> results =
+          await TrendDownloadService.instance.fetchAll();
+      if (!mounted) return;
+      final int okCount = results.where((TrendFetchResult r) => r.ok).length;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            results.isEmpty
+                ? '清单中没有数据源'
+                : okCount == results.length
+                    ? '趋势数据已更新（${results.length} 个源）'
+                    : '更新完成：$okCount/${results.length} 个源成功',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _updating = false);
+        await _refreshStats();
+        final String? last = await TrendDownloadService.instance.lastUpdatedAt();
+        if (mounted) setState(() => _lastUpdated = last);
+      }
+    }
+  }
+
+  Future<void> _showLocal() async {
+    final List<(String, List<TrendItem>)> local =
+        await TrendDownloadService.instance.loadLocal();
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext c) => AlertDialog(
+        title: const Text('已下载趋势'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: local.isEmpty || local.every(((String, List<TrendItem>) e) => e.$2.isEmpty)
+              ? const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text('还没有本地趋势数据，先点「立即更新」'),
+                )
+              : ListView(
+                  shrinkWrap: true,
+                  children: <Widget>[
+                    for (final (String, List<TrendItem>) src in local)
+                      for (final TrendItem it in src.$2)
+                        ListTile(
+                          dense: true,
+                          leading: const Icon(Icons.trending_up_outlined),
+                          title: Text(
+                            it.title.isEmpty ? '（未命名趋势）' : it.title,
+                          ),
+                          subtitle: Text(
+                            it.summary,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                  ],
+                ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.pop(c),
+            child: const Text('关闭'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    if (!_loaded) {
+      return const SectionCard(
+        title: '趋势数据',
+        children: <Widget>[LinearProgressIndicator()],
+      );
+    }
+    return SectionCard(
+      title: '趋势数据',
+      subtitle: '可选的流行趋势参考（默认关闭 · 显式开启后才联网）',
+      children: <Widget>[
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('趋势数据'),
+          subtitle: Text(_enabled
+              ? '已开启：点「立即更新」下载趋势'
+              : '已关闭：完全零网络'),
+          value: _enabled,
+          onChanged: (bool v) => _onToggle(v),
+        ),
+        if (_enabled) ...<Widget>[
+          const Divider(height: 20),
+          _InfoRow(
+            '上次更新',
+            _lastUpdated == null
+                ? '从未更新'
+                : _formatIso(_lastUpdated!),
+          ),
+          _InfoRow('本地趋势条目', '$_itemCount 条'),
+          const SizedBox(height: 8),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: _updating ? null : _updateNow,
+                  icon: _updating
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.cloud_download_outlined),
+                  label: Text(_updating ? '更新中…' : '立即更新'),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _itemCount == 0 ? null : _showLocal,
+                  icon: const Icon(Icons.visibility_outlined),
+                  label: const Text('查看'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '隐私说明：请求为 GET-only，仅访问公开趋势文件，不携带任何个人'
+            '信息；数据仅存本机。仓库数据由 trend_manifest.json 配置。',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  String _formatIso(String iso) {
+    final DateTime? dt = DateTime.tryParse(iso);
+    if (dt == null) return iso;
+    return '${dt.month.toString().padLeft(2, '0')}-'
+        '${dt.day.toString().padLeft(2, '0')} '
+        '${dt.hour.toString().padLeft(2, '0')}:'
+        '${dt.minute.toString().padLeft(2, '0')}';
   }
 }
 

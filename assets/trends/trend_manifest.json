@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "baseUrl": "https://raw.githubusercontent.com/yantongda/styleme-data/main",
+  "sources": [
+    { "key": "weekly", "label": "每周流行趋势", "path": "trends/weekly.json" },
+    { "key": "seasonal", "label": "季节趋势", "path": "trends/seasonal.json" }
+  ]
+}
