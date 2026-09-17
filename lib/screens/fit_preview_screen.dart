@@ -22,6 +22,7 @@ import '../services/mesh_warp.dart';
 import '../services/pose_anchors.dart';
 import '../services/pose_auto_switcher.dart';
 import '../services/pose_scorer.dart';
+import '../services/tryon_diffusion_service.dart';
 import '../widgets/body_model_canvas.dart';
 
 /// 参数化试穿预览页。
@@ -64,6 +65,9 @@ class _FitPreviewScreenState extends ConsumerState<FitPreviewScreen> {
 
   /// 当前展示的 POSE id。
   String _poseId = kPoseTemplates.first.id;
+
+  /// Whether a try-on image export is in flight (guards the app bar button).
+  bool _generating = false;
 
   /// 当前 POSE 的开始时间（用于向偏好学习器上报停留时长）。
   DateTime _poseStartedAt = DateTime.now();
@@ -199,6 +203,40 @@ class _FitPreviewScreenState extends ConsumerState<FitPreviewScreen> {
   /// 当前 POSE 模板。
   PoseTemplate get _pose => poseById(_poseId);
 
+  /// 生成并保存当前 POSE 的整套试穿图（AI 试穿图入口）。
+  ///
+  /// 复用本页图层构建与 POSE 视角参数，保证导出图与屏幕所见一致；
+  /// 扩散模型未接入时由 [TryOnDiffusionService] 程序化合成兜底。
+  Future<void> _exportTryOnImage() async {
+    if (_generating) return;
+    setState(() => _generating = true);
+    try {
+      final ({double leanDeg, double scaleX}) view = poseViewProfile(_poseId);
+      final TryOnImageResult result =
+          await TryOnDiffusionService.instance.generateTryOnImage(
+        heightCm: _height,
+        profile: ref.read(userProvider).value,
+        layers: _buildLayers(_height),
+        viewScaleX: view.scaleX,
+        viewLeanDeg: view.leanDeg,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('${result.note}\n已保存：${result.imagePath}'),
+          duration: const Duration(seconds: 4),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('生成失败：$e')),
+      );
+    } finally {
+      if (mounted) setState(() => _generating = false);
+    }
+  }
+
   // -------------------- 数据组装 --------------------
 
   /// 按「下装 → 连衣裙/上装 → 外套 → 鞋 → 配饰」排序（贴图叠放顺序）。
@@ -321,7 +359,22 @@ class _FitPreviewScreenState extends ConsumerState<FitPreviewScreen> {
     final PoseAutoSwitcher switcher = ref.watch(poseSwitcherProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('试穿预览')),
+      appBar: AppBar(
+        title: const Text('试穿预览'),
+        actions: <Widget>[
+          IconButton(
+            icon: _generating
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.auto_awesome),
+            tooltip: '生成试穿图',
+            onPressed: _generating ? null : _exportTryOnImage,
+          ),
+        ],
+      ),
       body: SafeArea(
         child: Column(
           children: <Widget>[
