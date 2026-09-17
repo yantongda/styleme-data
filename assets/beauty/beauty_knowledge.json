@@ -1,0 +1,187 @@
+{
+  "version": 1,
+  "products": [
+    {
+      "kind": "lip",
+      "key": "lip_classic_red",
+      "label": "正红色",
+      "hex": "#C21807",
+      "desc": "气场全开的经典色，正式场合永不失手",
+      "skinTone": { "cool": 0.90, "neutral": 0.80, "warm": 0.60 },
+      "occasion": { "通勤": 0.80, "正式": 0.95, "约会": 0.85, "日常": 0.70, "聚会": 0.90, "运动": 0.40, "旅行": 0.60, "居家": 0.30 },
+      "avoidFamilies": ["red", "pink"]
+    },
+    {
+      "kind": "lip",
+      "key": "lip_blue_rose",
+      "label": "蓝调玫瑰红",
+      "hex": "#B04A5A",
+      "desc": "蓝调底色衬得皮肤白皙通透",
+      "skinTone": { "cool": 0.95, "neutral": 0.80, "warm": 0.65 },
+      "occasion": { "通勤": 0.85, "正式": 0.85, "约会": 0.90, "日常": 0.75, "聚会": 0.80, "运动": 0.40, "旅行": 0.60, "居家": 0.35 },
+      "avoidFamilies": ["red", "pink"]
+    },
+    {
+      "kind": "lip",
+      "key": "lip_coral",
+      "label": "珊瑚橘",
+      "hex": "#F8766D",
+      "desc": "元气减龄，暖皮的天然好友",
+      "skinTone": { "cool": 0.60, "neutral": 0.80, "warm": 0.95 },
+      "occasion": { "通勤": 0.70, "正式": 0.50, "约会": 0.90, "日常": 0.85, "聚会": 0.75, "运动": 0.60, "旅行": 0.80, "居家": 0.50 },
+      "avoidFamilies": ["orange", "pink"]
+    },
+    {
+      "kind": "lip",
+      "key": "lip_beansauce",
+      "label": "豆沙色",
+      "hex": "#C08081",
+      "desc": "温柔低调的通勤万金油，几乎不挑人",
+      "skinTone": { "cool": 0.80, "neutral": 0.90, "warm": 0.85 },
+      "occasion": { "通勤": 0.95, "正式": 0.80, "约会": 0.75, "日常": 0.90, "聚会": 0.70, "运动": 0.50, "旅行": 0.70, "居家": 0.60 },
+      "avoidFamilies": ["pink", "brown"]
+    },
+    {
+      "kind": "lip",
+      "key": "lip_maple",
+      "label": "枫叶红棕",
+      "hex": "#8E4A49",
+      "desc": "秋冬氛围感担当，衬暖皮与黄皮",
+      "skinTone": { "cool": 0.60, "neutral": 0.85, "warm": 0.95 },
+      "occasion": { "通勤": 0.80, "正式": 0.60, "约会": 0.70, "日常": 0.85, "聚会": 0.80, "运动": 0.50, "旅行": 0.70, "居家": 0.50 },
+      "avoidFamilies": ["red", "brown"]
+    },
+    {
+      "kind": "lip",
+      "key": "lip_nude_pink",
+      "label": "裸粉色",
+      "hex": "#E8B4B8",
+      "desc": "伪素颜神器，淡妆和居家首选",
+      "skinTone": { "cool": 0.75, "neutral": 0.85, "warm": 0.80 },
+      "occasion": { "通勤": 0.80, "正式": 0.55, "约会": 0.70, "日常": 0.90, "聚会": 0.60, "运动": 0.60, "旅行": 0.70, "居家": 0.85 },
+      "avoidFamilies": ["pink", "neutral"]
+    },
+    {
+      "kind": "lip",
+      "key": "lip_tangerine",
+      "label": "橘红色",
+      "hex": "#E44D2E",
+      "desc": "活力显气色，运动出游提精神",
+      "skinTone": { "cool": 0.55, "neutral": 0.75, "warm": 0.90 },
+      "occasion": { "通勤": 0.50, "正式": 0.40, "约会": 0.65, "日常": 0.80, "聚会": 0.70, "运动": 0.80, "旅行": 0.75, "居家": 0.40 },
+      "avoidFamilies": ["orange", "red"]
+    },
+    {
+      "kind": "lip",
+      "key": "lip_rose_pink",
+      "label": "玫瑰粉",
+      "hex": "#D96C8A",
+      "desc": "浪漫柔和，约会氛围首选",
+      "skinTone": { "cool": 0.85, "neutral": 0.75, "warm": 0.60 },
+      "occasion": { "通勤": 0.60, "正式": 0.50, "约会": 0.95, "日常": 0.75, "聚会": 0.80, "运动": 0.40, "旅行": 0.65, "居家": 0.40 },
+      "avoidFamilies": ["pink", "purple"]
+    },
+
+    {
+      "kind": "blush",
+      "key": "blush_peach",
+      "label": "蜜桃粉",
+      "hex": "#F4A9A0",
+      "desc": "元气感腮红，暖皮拍出来像自然红晕",
+      "skinTone": { "cool": 0.65, "neutral": 0.85, "warm": 0.90 },
+      "occasion": { "通勤": 0.75, "正式": 0.60, "约会": 0.85, "日常": 0.90, "聚会": 0.75, "运动": 0.70, "旅行": 0.80, "居家": 0.70 },
+      "avoidFamilies": ["orange", "pink"]
+    },
+    {
+      "kind": "blush",
+      "key": "blush_rose_brown",
+      "label": "玫瑰粉棕",
+      "hex": "#C98A8A",
+      "desc": "知性收敛，通勤正式场合稳",
+      "skinTone": { "cool": 0.80, "neutral": 0.90, "warm": 0.80 },
+      "occasion": { "通勤": 0.90, "正式": 0.85, "约会": 0.75, "日常": 0.80, "聚会": 0.70, "运动": 0.50, "旅行": 0.70, "居家": 0.65 },
+      "avoidFamilies": ["pink", "brown"]
+    },
+    {
+      "kind": "blush",
+      "key": "blush_cool_rose",
+      "label": "冷调粉",
+      "hex": "#E39CB0",
+      "desc": "冷皮专属，白里透粉的清冷感",
+      "skinTone": { "cool": 0.90, "neutral": 0.70, "warm": 0.55 },
+      "occasion": { "通勤": 0.70, "正式": 0.70, "约会": 0.90, "日常": 0.75, "聚会": 0.80, "运动": 0.45, "旅行": 0.65, "居家": 0.50 },
+      "avoidFamilies": ["pink", "purple"]
+    },
+    {
+      "kind": "blush",
+      "key": "blush_apricot",
+      "label": "杏色",
+      "hex": "#F2C6A0",
+      "desc": "奶杏色自然提气色，日常百搭",
+      "skinTone": { "cool": 0.60, "neutral": 0.80, "warm": 0.95 },
+      "occasion": { "通勤": 0.70, "正式": 0.55, "约会": 0.75, "日常": 0.85, "聚会": 0.65, "运动": 0.65, "旅行": 0.80, "居家": 0.80 },
+      "avoidFamilies": ["orange", "yellow"]
+    },
+    {
+      "kind": "blush",
+      "key": "blush_dried_rose",
+      "label": "干枯玫瑰",
+      "hex": "#B76E79",
+      "desc": "复古气质，正式与晚宴场合出彩",
+      "skinTone": { "cool": 0.85, "neutral": 0.85, "warm": 0.70 },
+      "occasion": { "通勤": 0.85, "正式": 0.85, "约会": 0.80, "日常": 0.75, "聚会": 0.75, "运动": 0.40, "旅行": 0.65, "居家": 0.50 },
+      "avoidFamilies": ["red", "pink"]
+    },
+
+    {
+      "kind": "eye",
+      "key": "eye_earth",
+      "label": "大地色",
+      "hex": "#8B6F5C",
+      "desc": "最深邃通勤眼影，肿眼泡也友好",
+      "skinTone": { "cool": 0.70, "neutral": 0.90, "warm": 0.95 },
+      "occasion": { "通勤": 0.95, "正式": 0.90, "约会": 0.70, "日常": 0.85, "聚会": 0.75, "运动": 0.60, "旅行": 0.75, "居家": 0.70 },
+      "avoidFamilies": ["brown", "orange"]
+    },
+    {
+      "kind": "eye",
+      "key": "eye_pink_brown",
+      "label": "粉棕盘",
+      "hex": "#C79A9A",
+      "desc": "温柔斩男盘，约会日常两相宜",
+      "skinTone": { "cool": 0.80, "neutral": 0.90, "warm": 0.80 },
+      "occasion": { "通勤": 0.80, "正式": 0.70, "约会": 0.90, "日常": 0.85, "聚会": 0.75, "运动": 0.50, "旅行": 0.70, "居家": 0.65 },
+      "avoidFamilies": ["pink", "brown"]
+    },
+    {
+      "kind": "eye",
+      "key": "eye_cool_taupe",
+      "label": "冷灰棕",
+      "hex": "#9A8B96",
+      "desc": "灰调消肿，冷皮的通勤利器",
+      "skinTone": { "cool": 0.90, "neutral": 0.80, "warm": 0.60 },
+      "occasion": { "通勤": 0.85, "正式": 0.85, "约会": 0.70, "日常": 0.70, "聚会": 0.80, "运动": 0.45, "旅行": 0.60, "居家": 0.50 },
+      "avoidFamilies": ["purple", "neutral"]
+    },
+    {
+      "kind": "eye",
+      "key": "eye_champagne",
+      "label": "香槟金",
+      "hex": "#D4B483",
+      "desc": "闪光提亮，聚会晚宴的高光眼位",
+      "skinTone": { "cool": 0.60, "neutral": 0.85, "warm": 0.90 },
+      "occasion": { "通勤": 0.60, "正式": 0.85, "约会": 0.80, "日常": 0.70, "聚会": 0.90, "运动": 0.40, "旅行": 0.70, "居家": 0.40 },
+      "avoidFamilies": ["yellow", "orange"]
+    },
+    {
+      "kind": "eye",
+      "key": "eye_plum",
+      "label": "梅子色",
+      "hex": "#7D5A74",
+      "desc": "深邃放大双眼，冷调晚妆主角",
+      "skinTone": { "cool": 0.90, "neutral": 0.70, "warm": 0.55 },
+      "occasion": { "通勤": 0.55, "正式": 0.75, "约会": 0.85, "日常": 0.60, "聚会": 0.90, "运动": 0.30, "旅行": 0.50, "居家": 0.35 },
+      "avoidFamilies": ["purple", "red"]
+    }
+  ]
+}

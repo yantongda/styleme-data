@@ -75,6 +75,7 @@ class _SplitRecommendationPanelState extends State<SplitRecommendationPanel> {
                   strategy: widget.strategy,
                   showSaveButton: true,
                   showTryonButton: true,
+                  showBeautyButton: true,
                   // 大屏主展示位启用预置模特模板背景层。
                   showModelTemplate: true,
                   onItemTap: (WardrobeItem it) =>

@@ -1645,6 +1645,7 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
                   strategy: ref.watch(previewStrategyProvider),
                   showSaveButton: true,
                   showTryonButton: true,
+                  showBeautyButton: true,
                   showModelTemplate: true,
                   onItemTap: (WardrobeItem it) => _speak(
                     '${it.name.isEmpty ? '这件单品' : it.name}，'

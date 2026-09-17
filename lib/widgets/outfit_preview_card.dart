@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -12,6 +13,9 @@ import '../core/responsive.dart';
 import '../core/standard_library.dart';
 import '../models/outfit.dart';
 import '../models/wardrobe_item.dart';
+import '../providers/recommendation_provider.dart';
+import '../providers/user_provider.dart';
+import '../services/beauty_recommender.dart';
 
 /// 组合图模板槽位（相对坐标 0~1，供 [OutfitPreviewCard] 与位置指引页的
 /// 编号圆点共用，保证叠加层精确对齐）。
@@ -92,6 +96,10 @@ class OutfitPreviewCard extends StatefulWidget {
   /// 参数化试穿预览页（/fit-preview）。
   final bool showTryonButton;
 
+  /// 是否显示「美妆灵感」按钮（左下角）：按档案肤色 + 场合 + 本套服装
+  /// 主色给出唇/颊/眼推荐（内置离线知识库）。
+  final bool showBeautyButton;
+
   const OutfitPreviewCard({
     super.key,
     required this.items,
@@ -102,6 +110,7 @@ class OutfitPreviewCard extends StatefulWidget {
     this.showModelTemplate = false,
     this.modelTemplateOpacity = 0.35,
     this.showTryonButton = false,
+    this.showBeautyButton = false,
   });
 
   @override
@@ -131,6 +140,68 @@ class _OutfitPreviewCardState extends State<OutfitPreviewCard> {
     final List<WardrobeItem> items = _resolvableItems();
     if (items.isEmpty) return;
     context.push('/fit-preview', extra: items);
+  }
+
+  // -------------------- 美妆灵感 --------------------
+
+  /// 打开美妆推荐弹层：按档案肤色 + 当前场合 + 本套服装主色，
+  /// 从内置离线知识库给出唇/颊/眼推荐（撞色自动规避）。
+  Future<void> _showBeautySheet() async {
+    final List<WardrobeItem> items = _resolvableItems();
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (BuildContext sheetContext) => Consumer(
+        builder: (BuildContext ctx, WidgetRef ref, _) {
+          final BeautyRecommender recommender = BeautyRecommender.instance;
+          return FutureBuilder<BeautyAdvice>(
+            future: () async {
+              await recommender.ensureLoaded();
+              return recommender.recommend(
+                skinTone: ref.read(userProvider).value?.skinTone ?? 'neutral',
+                occasion: ref.read(recommendationProvider.notifier).lastOccasion,
+                outfitHexes: <String>[
+                  for (final WardrobeItem it in items)
+                    if (it.colorHex.isNotEmpty) it.colorHex,
+                ],
+              );
+            }(),
+            builder: (BuildContext c, AsyncSnapshot<BeautyAdvice> snap) {
+              final Widget body;
+              if (!snap.hasData) {
+                body = const Center(child: CircularProgressIndicator());
+              } else if (snap.data!.isEmpty) {
+                body = const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text('暂无推荐，先去录入带颜色的单品吧'),
+                );
+              } else {
+                body = _BeautyAdviceList(advice: snap.data!);
+              }
+              return SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text('美妆灵感', style: Theme.of(c).textTheme.titleMedium),
+                      const SizedBox(height: 2),
+                      Text(
+                        '按你的肤色、场合与这套搭配的颜色生成（离线推荐）',
+                        style: Theme.of(c).textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 8),
+                      Flexible(child: SingleChildScrollView(child: body)),
+                    ],
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
   }
 
   // -------------------- 保存为 PNG --------------------
@@ -288,6 +359,18 @@ class _OutfitPreviewCardState extends State<OutfitPreviewCard> {
                 onPressed: _openFitPreview,
               ),
             ),
+          // 美妆灵感按钮（左下角，与试穿预览对称）。
+          if (widget.showBeautyButton && _resolvableItems().isNotEmpty)
+            Positioned(
+              bottom: 6,
+              left: 6,
+              child: IconButton.filledTonal(
+                icon: const Icon(Icons.face_retouching_natural, size: 18),
+                tooltip: '美妆灵感',
+                visualDensity: VisualDensity.compact,
+                onPressed: _showBeautySheet,
+              ),
+            ),
         ],
       ),
     );
@@ -334,6 +417,122 @@ class _OutfitPreviewCardState extends State<OutfitPreviewCard> {
       ),
     );
   }
+
+/// 美妆推荐列表（唇/颊/眼三节，每节首选大卡 + 次选小行）。
+class _BeautyAdviceList extends StatelessWidget {
+  final BeautyAdvice advice;
+
+  const _BeautyAdviceList({required this.advice});
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final List<Widget> sections = <Widget>[];
+    for (final MakeupKind kind in MakeupKind.values) {
+      final List<MakeupRecommendation> list = advice.of(kind);
+      if (list.isEmpty) continue;
+      sections.add(
+        Padding(
+          padding: const EdgeInsets.only(top: 8, bottom: 4),
+          child: Row(
+            children: <Widget>[
+              Icon(_kindIcon(kind), size: 16, color: theme.colorScheme.primary),
+              const SizedBox(width: 6),
+              Text(
+                kind.label,
+                style: theme.textTheme.titleSmall,
+              ),
+            ],
+          ),
+        ),
+      );
+      // 首选（大卡）。
+      final MakeupRecommendation top = list.first;
+      sections.add(
+        Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            children: <Widget>[
+              _swatch(top.entry.hex, size: 34),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      '${top.entry.label} · 首选',
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      top.reason,
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      // 次选（小行）。
+      for (int i = 1; i < list.length; i++) {
+        final MakeupRecommendation r = list[i];
+        sections.add(
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Row(
+              children: <Widget>[
+                _swatch(r.entry.hex, size: 20),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '${r.entry.label}：${r.reason}',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: sections,
+    );
+  }
+
+  IconData _kindIcon(MakeupKind kind) => switch (kind) {
+        MakeupKind.lip => Icons.favorite_border,
+        MakeupKind.blush => Icons.blur_on,
+        MakeupKind.eye => Icons.remove_red_eye_outlined,
+      };
+
+  Widget _swatch(String hex, {double size = 24}) {
+    final Color c = _hexToColor(hex);
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: c,
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.black26),
+      ),
+    );
+  }
+
+  Color _hexToColor(String hex) {
+    final String cleaned = hex.replaceFirst('#', '');
+    final int? value = int.tryParse(cleaned, radix: 16);
+    if (value == null) return Colors.grey;
+    return Color(0xFF000000 | value);
+  }
+}
 
 /// 预置模特模板背景层（叠加在渐变之上、单品贴图之下）。
 ///

@@ -114,6 +114,8 @@ flutter:
   assets:
     # 护理知识库：按材质（洗/晾/熨/存/注意）与品类的内置离线建议。
     - assets/care/
+    # 美妆知识库：唇/颊/眼色系 × 肤色/场合/撞色规则的内置离线推荐。
+    - assets/beauty/
     - assets/standard_library/
     # 预置标签库（衣橱录入标签兜底系统）：品类 / 风格 / 颜色 / 材质。
     - assets/preset_tags.json

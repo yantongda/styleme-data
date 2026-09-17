@@ -372,6 +372,7 @@ class _MirrorScreenState extends ConsumerState<MirrorScreen> {
               strategy: ref.watch(previewStrategyProvider),
               showSaveButton: true,
               showTryonButton: true,
+              showBeautyButton: true,
               showModelTemplate: true,
               onItemTap: (WardrobeItem it) => showItemPopup(
                 context,
