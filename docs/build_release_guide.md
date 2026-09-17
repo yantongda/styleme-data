@@ -219,9 +219,43 @@ build/ios/ipa/styleme.ipa
 
 ## 五、提审资料清单
 
+### 5.1 真机截图替换管线（已实装）
+
+截图池与产出目录（**真机截图属个人隐私，永不入库**，见 .gitignore）：
+
+```
+screenshots_raw/<槽位>.png|.jpg      # 真机截图放入此处
+docs/store_assets/screenshots/      # 工具产出的商店就绪图 + manifest.json
+```
+
+槽位约定（`tool/build_store_screenshots.py` 中 `SLOTS`）：
+`01_wardrobe`（衣橱）/ `02_recommend`（推荐）/ `03_voice`（语音）/
+`04_tryon`（参数化试穿）/ `05_care`（护理建议）/ `06_mirror`（试衣镜模式）。
+
+常用命令（工具为纯标准库，装 Pillow 后自动归一化到 1080×2400）：
+
+```bash
+# 真机截屏直接进池
+adb exec-out screencap -p > screenshots_raw/01_wardrobe.png
+
+# 与 App 内功能串联：
+#  - 试穿预览页「生成试穿图」→ 沙盒 tryon/*.png（adb pull 后）
+python tool/build_store_screenshots.py --ingest tryon_xxx.png 04_tryon
+#  - 试衣镜「硬件抓拍」→ 沙盒 mirror_capture/frames/*.jpg
+python tool/build_store_screenshots.py --ingest frame_xxx.jpg 06_mirror
+
+# 校验 + 产出（全部 6 槽就绪前 exit 1，作为发布门禁）
+python tool/build_store_screenshots.py
+python tool/build_store_screenshots.py --check
+```
+
+产出 `manifest.json` 含每张图的来源、尺寸、字节数与 sha256，便于提审时核对。
+
+### 5.2 清单
+
 - [ ] AAB / IPA 产物
 - [ ] 应用图标 1024×1024（`store_assets/icon_1024.png`）
-- [ ] 5 张关键截图（`store_assets/screenshot_*.png`，提审前**建议替换为真机截图**）
+- [ ] 6 张关键截图（走 5.1 管线产出 `docs/store_assets/screenshots/`，提审前**必须替换为真机截图**）
 - [ ] 隐私政策 URL（`docs/privacy_policy.html` 可上传到公司官网或 GitHub Pages）
 - [ ] 简短描述 + 完整描述（中文）
 - [ ] 关键词（iOS）

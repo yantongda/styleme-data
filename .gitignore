@@ -74,3 +74,16 @@ flutter_tools.snapshot.*
 /clean_out.txt
 /probe_build.log
 /.git_probe.txt
+
+# === Screenshots pipeline (privacy: real-device shots never enter VCS) ===
+/screenshots_raw/*
+!/screenshots_raw/.gitkeep
+/docs/store_assets/screenshots/*
+!/docs/store_assets/screenshots/.gitkeep
+
+# === Signing secrets (local only, see docs/build_release_guide.md 2.1/2.2) ===
+/android/key.properties
+/android/app/upload-keystore.jks
+/android/app/*.jks
+/android/app/*.keystore
+
