@@ -66,7 +66,12 @@ const String kDatabaseName = 'styleme.db';
 ///
 /// v15：AI 对用户的称呼——user_profile 增量加 `appellation` 列（默认『小主』，
 /// TTS 播报与 LLM 推荐 Prompt 的 [PROFILE] 段共用）。增量迁移（ALTER），不丢数据。
-const int kDatabaseVersion = 15;
+///
+/// v16：服装标准化——wardrobe_items 增量加 `garment_skeleton` 列（TEXT/JSON，
+/// 衣物骨架关键点的序列化结果，含肩/腰/摆/袖口与四角）。该列供试穿预览的
+/// 网格变形（MLS mesh-warp）复用，免去重复提取；缺失时（旧图 / 未标准化）回退
+/// 为整图缩放。增量迁移（ALTER），不丢数据。
+const int kDatabaseVersion = 16;
 
 /// 应用版本号（展示用；与 pubspec.yaml `version` 保持同步）。
 ///

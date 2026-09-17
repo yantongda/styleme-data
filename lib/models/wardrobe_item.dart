@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:uuid/uuid.dart';
 
+import '../services/garment_keypoints.dart';
 import 'item_measurements.dart';
 
 /// 衣橱单品。
@@ -67,6 +68,11 @@ class WardrobeItem {
   /// 空串表示未生成，回退用缩略图 / 原图。
   final String standardizedImagePath;
 
+  /// 衣物骨架（由 [extractGarmentKeypoints] 从标准化图提取），JSON 序列化存于
+  /// `garment_skeleton` 列。v16 新增；为 null 表示未标准化或提取失败，试穿
+  /// 预览回退为整图缩放。提供肩/腰/摆/袖口与四角关键点，供网格变形复用。
+  final GarmentSkeleton? garmentSkeleton;
+
   /// 存放位置：房间。
   final String storageRoom;
 
@@ -130,6 +136,7 @@ class WardrobeItem {
     this.imagePath = '',
     this.thumbPath = '',
     this.standardizedImagePath = '',
+    this.garmentSkeleton,
     this.storageRoom = '',
     this.storageFurniture = '',
     this.storageZone = '',
@@ -166,6 +173,7 @@ class WardrobeItem {
     String imagePath = '',
     String thumbPath = '',
     String standardizedImagePath = '',
+    GarmentSkeleton? garmentSkeleton,
     String storageRoom = '',
     String storageFurniture = '',
     String storageZone = '',
@@ -197,6 +205,7 @@ class WardrobeItem {
       imagePath: imagePath,
       thumbPath: thumbPath,
       standardizedImagePath: standardizedImagePath,
+      garmentSkeleton: garmentSkeleton,
       storageRoom: storageRoom,
       storageFurniture: storageFurniture,
       storageZone: storageZone,
@@ -231,6 +240,7 @@ class WardrobeItem {
     String? imagePath,
     String? thumbPath,
     String? standardizedImagePath,
+    GarmentSkeleton? garmentSkeleton,
     String? storageRoom,
     String? storageFurniture,
     String? storageZone,
@@ -266,6 +276,7 @@ class WardrobeItem {
       imagePath: imagePath ?? this.imagePath,
       thumbPath: thumbPath ?? this.thumbPath,
       standardizedImagePath: standardizedImagePath ?? this.standardizedImagePath,
+      garmentSkeleton: garmentSkeleton ?? this.garmentSkeleton,
       storageRoom: storageRoom ?? this.storageRoom,
       storageFurniture: storageFurniture ?? this.storageFurniture,
       storageZone: storageZone ?? this.storageZone,
@@ -309,6 +320,8 @@ class WardrobeItem {
       thumbPath: (map['thumb_path'] as String?) ?? '',
       standardizedImagePath:
           (map['standardized_image_path'] as String?) ?? '',
+      // v16 新增列：缺失或解析失败回退 null（试穿预览回退整图缩放）。
+      garmentSkeleton: _decodeSkeleton(map['garment_skeleton']),
       storageRoom: (map['storage_room'] as String?) ?? '',
       storageFurniture: (map['storage_furniture'] as String?) ?? '',
       storageZone: (map['storage_zone'] as String?) ?? '',
@@ -351,6 +364,8 @@ class WardrobeItem {
       'image_path': imagePath,
       'thumb_path': thumbPath,
       'standardized_image_path': standardizedImagePath,
+      'garment_skeleton':
+          garmentSkeleton == null ? null : jsonEncode(garmentSkeleton!.toJson()),
       'storage_room': storageRoom,
       'storage_furniture': storageFurniture,
       'storage_zone': storageZone,
@@ -387,6 +402,21 @@ class WardrobeItem {
   static String? _decodeAiCategory(Object? value) {
     final String? v = value as String?;
     return (v == null || v.isEmpty) ? null : v;
+  }
+
+  /// 将 garment_skeleton 列的 JSON 文本安全解码为 [GarmentSkeleton]。
+  ///
+  /// 列缺失、为空或解析失败均返回 null（视为未标准化）。
+  static GarmentSkeleton? _decodeSkeleton(Object? value) {
+    if (value == null) return null;
+    if (value is! String || value.isEmpty) return null;
+    try {
+      return GarmentSkeleton.fromJson(
+        jsonDecode(value) as Map<String, Object?>,
+      );
+    } catch (_) {
+      return null;
+    }
   }
 
   /// 存放位置完整路径（如「主卧 > 衣柜 > 挂区 > 第2层」）。

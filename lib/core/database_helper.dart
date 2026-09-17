@@ -618,6 +618,12 @@ class DatabaseHelper {
     if (oldVersion < 15) {
       await _migrateUserProfileAppellationV15(db);
     }
+    // v15 -> v16：服装标准化——wardrobe_items 增量加 garment_skeleton 列
+    // （TEXT/JSON，衣物骨架关键点）。表缺失时跳过（避免极简模拟库迁移报错），
+    // 列已存在时跳过 ALTER，保证任何起点升级都安全、不丢数据。
+    if (oldVersion < 16) {
+      await _migrateGarmentSkeletonV16(db);
+    }
     // 后续版本在此按 oldVersion 分支继续追加迁移（如 ALTER TABLE / 建新表）。
   }
 
@@ -640,6 +646,28 @@ class DatabaseHelper {
     if (!existing.contains('appellation')) {
       await db.execute(
         "ALTER TABLE user_profile ADD COLUMN appellation TEXT NOT NULL DEFAULT '小主'",
+      );
+    }
+  }
+
+  /// v15 -> v16 增量迁移：wardrobe_items 增加 garment_skeleton 列（衣物骨架
+  /// 关键点的 JSON 序列化，供试穿预览网格变形复用）。
+  ///
+  /// 幂等且容错：表不存在时直接跳过（部分旧库 / 极简模拟库可能无此表，避免
+  /// 迁移报错）；列已存在时跳过 ALTER；保证任何起点升级都安全、不丢数据。
+  Future<void> _migrateGarmentSkeletonV16(Database db) async {
+    final List<Map<String, Object?>> tables = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type='table' "
+      "AND name='wardrobe_items'",
+    );
+    if (tables.isEmpty) return;
+    final List<Map<String, Object?>> cols =
+        await db.rawQuery("PRAGMA table_info('wardrobe_items')");
+    final Set<String> existing =
+        cols.map((Map<String, Object?> c) => c['name'] as String).toSet();
+    if (!existing.contains('garment_skeleton')) {
+      await db.execute(
+        'ALTER TABLE wardrobe_items ADD COLUMN garment_skeleton TEXT',
       );
     }
   }

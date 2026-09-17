@@ -15,6 +15,7 @@ import 'package:styleme/models/storage_furniture.dart';
 import 'package:styleme/models/temporary_location.dart';
 import 'package:styleme/models/user_profile.dart';
 import 'package:styleme/models/wardrobe_item.dart';
+import 'package:styleme/services/garment_keypoints.dart';
 import 'package:styleme/services/temporary_location_service.dart';
 
 /// Windows 宿主无独立 sqlite3.dll，改用系统自带的 winsqlite3.dll。
@@ -820,6 +821,93 @@ void main() {
       expect(after, isNotNull);
       expect(after!.batchId, '', reason: '删批次应清空关联单品 batch_id');
       expect(await h.getLaundryBatch(wash.id), isNull);
+    });
+  });
+
+  group('v16 服装标准化：garment_skeleton 列', () {
+    test('新建库（v16）含 garment_skeleton 列', () async {
+      final DatabaseHelper h = DatabaseHelper.instance;
+      final Database db = await h.database;
+      final List<Map<String, Object?>> cols = await db.rawQuery(
+        "PRAGMA table_info('wardrobe_items')",
+      );
+      final Set<String> names =
+          cols.map((Map<String, Object?> c) => c['name'] as String).toSet();
+      expect(names, contains('garment_skeleton'),
+          reason: 'v16 应新增 garment_skeleton 列');
+    });
+
+    test('v15→v16 迁移：为旧库 wardrobe_items 追加 garment_skeleton 列',
+        () async {
+      // 以旧版本号 manual 建一个最小 v15 库（wardrobe_items 不含 garment_skeleton）。
+      await DatabaseHelper.instance.close();
+      final String path = await DatabaseHelper.resolvedPath;
+      final File f = File(path);
+      if (await f.exists()) await f.delete();
+      final DatabaseFactory factory = DatabaseHelper.activeFactory;
+      final String pwd = await DatabaseHelper.passwordProvider();
+      final Database old = await factory.openDatabase(
+        path,
+        options: cipher.SqlCipherOpenDatabaseOptions(
+          password: pwd,
+          version: 15,
+          onCreate: (Database db, int v) async {
+            await db.execute(
+              'CREATE TABLE wardrobe_items (id TEXT PRIMARY KEY, name TEXT)',
+            );
+          },
+        ),
+      );
+      await old.close();
+
+      // 以当前版本号重新打开，触发 15→16 迁移。
+      final Database opened = await DatabaseHelper.instance.database;
+      final List<Map<String, Object?>> cols = await opened.rawQuery(
+        "PRAGMA table_info('wardrobe_items')",
+      );
+      final Set<String> names =
+          cols.map((Map<String, Object?> c) => c['name'] as String).toSet();
+      expect(names, contains('garment_skeleton'),
+          reason: '旧库升级应追加 garment_skeleton 列');
+      await opened.close();
+    });
+
+    test('garment_skeleton round-trip 保留骨架（insert→get 不丢锚点）',
+        () async {
+      const GarmentSkeleton sk = GarmentSkeleton(
+        neckMid: Keypoint(0.50, 0.05),
+        leftShoulder: Keypoint(0.30, 0.10),
+        rightShoulder: Keypoint(0.70, 0.10),
+        leftWaist: Keypoint(0.32, 0.50),
+        rightWaist: Keypoint(0.68, 0.50),
+        leftHem: Keypoint(0.35, 0.95),
+        rightHem: Keypoint(0.65, 0.95),
+        topLeft: Keypoint(0.10, 0.10),
+        topRight: Keypoint(0.90, 0.10),
+        bottomRight: Keypoint(0.90, 0.90),
+        bottomLeft: Keypoint(0.10, 0.90),
+        maskWidth: 800,
+        maskHeight: 1066,
+        hasSleeves: false,
+      );
+      final WardrobeItem item = WardrobeItem.create(
+        name: '骨架T恤',
+        category: 'top',
+        standardizedImagePath: '/tmp/standardized.png',
+        garmentSkeleton: sk,
+      );
+      await DatabaseHelper.instance.insertItem(item);
+      final WardrobeItem? got =
+          await DatabaseHelper.instance.getItem(item.id);
+      expect(got, isNotNull);
+      expect(got!.garmentSkeleton, isNotNull);
+      expect(got.garmentSkeleton!.neckMid.x, closeTo(0.5, 1e-9));
+      expect(got.garmentSkeleton!.maskWidth, 800);
+      expect(got.garmentSkeleton!.hasSleeves, isFalse);
+
+      // copyWith / toMap / fromMap 一致性。
+      final WardrobeItem copied = item.copyWith(name: '骨架T恤改');
+      expect(copied.garmentSkeleton!.rightHem.y, closeTo(0.95, 1e-9));
     });
   });
 
