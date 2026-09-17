@@ -8,8 +8,10 @@ import '../core/constants.dart';
 import '../core/holidays_cn.dart';
 import '../core/weather_prefs.dart';
 import '../core/database_helper.dart';
+import '../core/body_shape.dart';
 import '../core/lifecycle_command_parser.dart';
 import '../core/local_llm.dart';
+import '../core/pose_voice_parser.dart';
 import '../core/personalization_service.dart';
 import '../core/performance_settings.dart';
 import '../core/style_scale.dart';
@@ -22,6 +24,7 @@ import '../models/storage_furniture.dart';
 import '../models/temporary_location.dart';
 import '../models/user_profile.dart';
 import '../models/wardrobe_item.dart';
+import '../models/pose_template.dart';
 import '../providers/location_history_provider.dart';
 import '../providers/recommendation_provider.dart';
 import '../providers/storage_provider.dart';
@@ -29,12 +32,14 @@ import '../providers/user_provider.dart';
 import '../providers/voice_provider.dart';
 import '../providers/wardrobe_provider.dart';
 import '../providers/model_scan_provider.dart';
+import '../providers/pose_provider.dart';
 import '../services/location_service.dart';
 import '../services/temporary_location_service.dart';
 import '../services/organize_service.dart';
 import '../services/recommendation_engine.dart';
 import '../services/voice_service.dart';
 import '../services/model_scan_service.dart';
+import '../services/pose_auto_switcher.dart';
 import '../services/shared_model_import_service.dart';
 import '../widgets/outfit_preview_card.dart';
 import '../widgets/storage_zone_picker_sheet.dart';
@@ -134,6 +139,58 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
     super.dispose();
   }
 
+  /// POSE 语音指令分发（POSE 功能最后的收口）：在推荐类解析**之前**调用。
+  ///
+  /// 命中则驱动全局 [poseSwitcherProvider]（与试穿预览页**共用同一实例**，
+  /// 否则会出现「语音改了另一个对象」的幽灵状态），否则返回 false 交给后续解析。
+  /// 支持：换个姿势 / 换个显瘦的姿势 / 别动了 / 继续。
+  bool _tryPoseVoice(String text) {
+    final PoseVoiceIntent intent = parsePoseVoiceCommand(text);
+    if (intent == PoseVoiceIntent.none) return false;
+    final PoseAutoSwitcher switcher = ref.read(poseSwitcherProvider);
+    // 若切换器尚未被试穿页初始化（用户从首页直接说），先按全量 POSE 初始化，
+    // 保证语音指令在任何入口都有效。
+    if (switcher.currentId.isEmpty) {
+      switcher.setRanked(
+        <String>[for (final PoseTemplate p in kPoseTemplates) p.id],
+      );
+    }
+    switch (intent) {
+      case PoseVoiceIntent.next:
+        switcher.next();
+      case PoseVoiceIntent.slimming:
+        // 跳到身材匹配度最高的 POSE：按用户体型标签查各 POSE 的 body 亲和表。
+        final UserProfile? profile = ref.read(userProvider).value;
+        final String shape = BodyShape.bodyShapeLabel(
+          bust: profile?.bust,
+          waist: profile?.waist,
+          hip: profile?.hip,
+        );
+        String bestId = '';
+        double best = -1;
+        for (final PoseTemplate p in kPoseTemplates) {
+          final double v = p.body[shape] ?? 0;
+          if (v > best) {
+            best = v;
+            bestId = p.id;
+          }
+        }
+        if (bestId.isNotEmpty) {
+          switcher.jumpTo(bestId);
+        } else {
+          switcher.next();
+        }
+      case PoseVoiceIntent.stop:
+        switcher.stopAuto();
+      case PoseVoiceIntent.resume:
+        switcher.resumeNow();
+      case PoseVoiceIntent.none:
+        return false;
+    }
+    _speak(poseVoiceFeedback(intent, poseName: switcher.state.currentName));
+    return true;
+  }
+
   Future<void> _handleFinalText(String text) async {
     if (text.isEmpty) return;
     // 仅当首页为当前顶层路由时消费语音指令：被位置指引等子页面覆盖时
@@ -141,6 +198,9 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
     if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
     final VoiceNotifier voice = ref.read(voiceProvider.notifier);
     voice.consumeFinalText();
+
+    // 0) POSE 语音指令（必须在推荐类解析**之前**，否则「换」会被推荐流程吃掉）。
+    if (_tryPoseVoice(text)) return;
 
     final List<WardrobeItem> wardrobe =
         ref.read(wardrobeProvider).value ?? const <WardrobeItem>[];
