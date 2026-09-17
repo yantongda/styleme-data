@@ -9,6 +9,7 @@ import '../models/location_history.dart';
 import '../models/wardrobe_item.dart';
 import '../providers/location_history_provider.dart';
 import '../providers/wardrobe_provider.dart';
+import '../services/care_knowledge.dart';
 import '../services/location_service.dart';
 
 /// 单品详情：大图 + 全部属性标签 + 存放位置 + 穿着/洗涤次数。
@@ -123,6 +124,8 @@ class _DetailBody extends ConsumerWidget {
                 _storageCard(context, theme, ref),
                 const SizedBox(height: 12),
                 _countsCard(theme, ref),
+                const SizedBox(height: 12),
+                _careCard(theme),
                 const SizedBox(height: 12),
                 _locationActionsCard(context, theme, ref),
                 const SizedBox(height: 12),
@@ -409,6 +412,176 @@ class _DetailBody extends ConsumerWidget {
         SnackBar(content: Text('已标记为临时位置「$place」，记得归位')),
       );
     }
+  }
+
+  // -------- 护理建议 --------
+
+  /// 护理建议卡：按单品材质匹配内置知识库（随包分发、零网络）。
+  /// 未识别材质时展示通用建议，加载失败静默降级不占位。
+  Widget _careCard(ThemeData theme) {
+    return FutureBuilder<CareAdvice>(
+      future: CareKnowledgeService.instance.adviceForAsync(
+        material: item.material,
+        category: item.category,
+      ),
+      builder: (BuildContext context, AsyncSnapshot<CareAdvice> snap) {
+        if (!snap.hasData) return const SizedBox.shrink();
+        return _careCardBody(theme, snap.data!);
+      },
+    );
+  }
+
+  Widget _careCardBody(ThemeData theme, CareAdvice advice) {
+    final CareMaterialEntry? m = advice.primary;
+    // 五组要点：命中材质用该材质的知识，未命中用通用兜底。
+    final List<(String, IconData, List<String>)> groups = <(String, IconData, List<String>)>[
+      (
+        '洗涤',
+        Icons.local_laundry_service_outlined,
+        m != null ? m.wash : (advice.generalGroups['wash'] ?? const <String>[]),
+      ),
+      (
+        '晾晒',
+        Icons.wb_sunny_outlined,
+        m != null ? m.dry : (advice.generalGroups['dry'] ?? const <String>[]),
+      ),
+      (
+        '熨烫',
+        Icons.iron,
+        m != null ? m.iron : (advice.generalGroups['iron'] ?? const <String>[]),
+      ),
+      (
+        '收纳',
+        Icons.inventory_2_outlined,
+        m != null ? m.store : (advice.generalGroups['store'] ?? const <String>[]),
+      ),
+      (
+        '注意',
+        Icons.warning_amber_outlined,
+        m != null ? m.warn : (advice.generalGroups['warn'] ?? const <String>[]),
+      ),
+    ];
+
+    return Card(
+      elevation: 0,
+      color: theme.colorScheme.surfaceContainerHighest,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Icon(
+                  Icons.spa_outlined,
+                  size: 18,
+                  color: theme.colorScheme.primary,
+                ),
+                const SizedBox(width: 8),
+                const Text(
+                  '护理建议',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                const Spacer(),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.secondaryContainer,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    advice.headline,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: theme.colorScheme.onSecondaryContainer,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            if (m != null) ...<Widget>[
+              if (m.summary.isNotEmpty)
+                Text(
+                  m.summary,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              if (m.washFrequency.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(
+                    '建议频率：${m.washFrequency}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+            ] else ...<Widget>[
+              Text(
+                '未识别材质，以下为通用建议；请以衣物内侧洗标为准',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+            const SizedBox(height: 10),
+            for (final (String, IconData, List<String>) g in groups)
+              if (g.$3.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Icon(
+                          g.$2,
+                          size: 15,
+                          color: theme.colorScheme.primary,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '${g.$1}：${g.$3.join('；')}',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            if (advice.secondary.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  '混合材质：${advice.secondary.map((CareMaterialEntry e) => e.label).join(' / ')} '
+                  '的要点请参考对应材质知识',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            for (final String tip in advice.categoryTips)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(
+                  '小贴士：$tip',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontStyle: FontStyle.italic,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 
   // -------- 位置历史时间线 --------

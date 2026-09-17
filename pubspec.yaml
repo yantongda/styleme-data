@@ -112,6 +112,8 @@ flutter:
   # 预置标准图册：首次启动由 StandardLibrary 复制到沙盒。
   # 含模特模板、5 类标准单品参考图、3 张示例搭配图。
   assets:
+    # 护理知识库：按材质（洗/晾/熨/存/注意）与品类的内置离线建议。
+    - assets/care/
     - assets/standard_library/
     # 预置标签库（衣橱录入标签兜底系统）：品类 / 风格 / 颜色 / 材质。
     - assets/preset_tags.json
