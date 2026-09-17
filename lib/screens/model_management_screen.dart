@@ -8,6 +8,7 @@ import '../core/device_utils.dart';
 import '../core/model_manager.dart';
 import '../core/model_path_store.dart';
 import '../providers/model_provider.dart';
+import '../services/download_error_catalog.dart';
 import '../services/model_manifest_service.dart';
 import '../services/model_scan_service.dart';
 
@@ -757,6 +758,36 @@ class _ModelCardState extends ConsumerState<_ModelCard> {
         ),
       );
     }
+    if (status == ModelDownloadStatus.failed) {
+      // 任务 8：明确失败原因 + 重试（而非静默退回「下载」按钮）。
+      final DownloadFailure failure =
+          classifyDownloadFailure(mp.errorOf(info.id));
+      return SizedBox(
+        width: 104,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: <Widget>[
+            Text(
+              failure.reason,
+              style: const TextStyle(fontSize: 10, color: Colors.red),
+              textAlign: TextAlign.right,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            TextButton(
+              onPressed: suitable ? () => _download(mp) : null,
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: const Text('重试', style: TextStyle(fontSize: 12)),
+            ),
+          ],
+        ),
+      );
+    }
     if (active) {
       return SizedBox(
         width: 84,
@@ -913,6 +944,20 @@ class _ModelCardState extends ConsumerState<_ModelCard> {
 
   Future<void> _download(ModelProvider mp) async {
     await mp.startDownload(info);
+    if (!mounted) return;
+    final ModelDownloadStatus s = mp.statusOf(info.id);
+    if (s == ModelDownloadStatus.completed) {
+      // 任务 7：下载完成 → 模型已加载，提示用户可启用 AI 推荐。
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('模型已就绪，可以开始使用 AI 推荐了')),
+      );
+    } else if (s == ModelDownloadStatus.failed) {
+      // 任务 8：失败也给出明确原因（与卡片内联重试一致）。
+      final DownloadFailure failure = classifyDownloadFailure(mp.errorOf(info.id));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(failure.reason)),
+      );
+    }
   }
 
   Future<void> _use(ModelProvider mp) async {

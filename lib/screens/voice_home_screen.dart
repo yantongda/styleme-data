@@ -9,6 +9,7 @@ import '../core/holidays_cn.dart';
 import '../core/weather_prefs.dart';
 import '../core/database_helper.dart';
 import '../core/lifecycle_command_parser.dart';
+import '../core/local_llm.dart';
 import '../core/personalization_service.dart';
 import '../core/performance_settings.dart';
 import '../core/style_scale.dart';
@@ -1024,6 +1025,8 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
                 _buildTempEntry(theme),
                 // 本地模型发现提示条：扫描到已下载模型时显示，点击即加载。
                 _buildModelDiscoveryBar(theme),
+                // 模型未加载提示条：点击跳转模型管理页下载 / 启用。
+                _buildModelMissingBanner(theme),
                 // 中央：推荐效果图 / 空态引导（约 60%）。
                 Expanded(
                   child: _buildMainArea(theme, reco, voice),
@@ -1248,6 +1251,44 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
                       ],
                     ),
                   ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 主界面「模型未加载」提示条（任务 8）：AI 模型未激活时显示，
+  /// 点击跳转模型管理页下载 / 启用，避免用户误以为推荐能力缺失。
+  ///
+  /// 判定以 [LocalLlm.instance.isLoaded] 为准：未加载即推荐引擎在走规则引擎兜底，
+  /// 此时提示「点击下载」与事实一致（下载并启用后即切真实 LLM）。
+  Widget _buildModelMissingBanner(ThemeData theme) {
+    if (LocalLlm.instance.isLoaded) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Material(
+        color: theme.colorScheme.errorContainer.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => context.push('/model-management'),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
+              children: <Widget>[
+                Icon(Icons.cloud_download_outlined,
+                    size: 18, color: theme.colorScheme.onErrorContainer),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text('AI 模型未加载，点击下载以启用智能推荐',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: theme.colorScheme.onErrorContainer,
+                      )),
+                ),
+                const Icon(Icons.chevron_right, size: 18),
               ],
             ),
           ),

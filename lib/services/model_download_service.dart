@@ -13,6 +13,7 @@ import '../core/model_manager.dart';
 import '../core/model_paths.dart';
 import '../core/model_path_store.dart';
 import '../models/model_version.dart';
+import 'download_speed_estimator.dart';
 import 'model_manifest_service.dart';
 
 /// 进度回调：已接收 / 总字节（-1 表示未知）。
@@ -41,7 +42,7 @@ class ModelDownloadResult {
   bool get failed => !success && !rolledBack;
 }
 
-/// 模型下载进度（用于 UI 进度条）。
+/// 模型下载进度（用于 UI 进度条 与 下载速度 / 剩余时间展示）。
 class ModelDownloadProgress {
   /// 已接收字节数。
   final int received;
@@ -49,13 +50,35 @@ class ModelDownloadProgress {
   /// 总字节数（-1 表示未知，如 chunked 传输）。
   final int total;
 
-  const ModelDownloadProgress({required this.received, required this.total});
+  /// 当前下载速度（字节 / 秒）；采样不足时为 0。
+  final double speedBps;
+
+  /// 预计剩余秒数；速度或总量未知时为 0。
+  final int etaSeconds;
+
+  const ModelDownloadProgress({
+    required this.received,
+    required this.total,
+    this.speedBps = 0,
+    this.etaSeconds = 0,
+  });
 
   /// 完成比例 0~1；total<=0 时返回 0。
   double get fraction => total > 0 ? (received / total).clamp(0.0, 1.0) : 0.0;
 
   /// 是否已知总大小。
   bool get known => total > 0;
+
+  /// 速度文案（未知返回空串）。
+  String get speedText => formatSpeed(speedBps);
+
+  /// 剩余时间文案（未知返回空串）。
+  String get etaText => formatEta(etaSeconds);
+
+  /// 「已下载 / 总量」文案。
+  String get progressText => total > 0
+      ? '${formatBytes(received)} / ${formatBytes(total)}'
+      : formatBytes(received);
 }
 
 /// 下载取消令牌：调用 [cancel] 即可中断进行中的下载（中断后清理临时文件）。
@@ -252,6 +275,10 @@ class ModelDownloadService {
       final FileMode mode = append ? FileMode.append : FileMode.write;
       final IOSink sink = File(destPath).openWrite(mode: mode);
       int received = start;
+      // 速度/剩余时间估算：持续喂采样点（内部按 300ms 节流 + 6s 滑窗）。
+      final DownloadSpeedEstimator speed = DownloadSpeedEstimator();
+      final int reportedTotal = total > 0 ? total : -1;
+      speed.sample(received, reportedTotal);
       try {
         await for (final List<int> chunk in response) {
           if (cancel?.isCancelled == true) {
@@ -261,10 +288,13 @@ class ModelDownloadService {
           }
           sink.add(chunk);
           received += chunk.length;
+          speed.sample(received, reportedTotal);
           onProgress?.call(
             ModelDownloadProgress(
               received: received,
-              total: total > 0 ? total : -1,
+              total: reportedTotal,
+              speedBps: speed.speedBps,
+              etaSeconds: speed.etaSeconds,
             ),
           );
         }
