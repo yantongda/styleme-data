@@ -415,6 +415,7 @@ class DatabaseHelper {
         image_path TEXT NOT NULL DEFAULT '',
         thumb_path TEXT NOT NULL DEFAULT '',
         standardized_image_path TEXT NOT NULL DEFAULT '',
+        garment_skeleton TEXT,
         storage_room TEXT NOT NULL DEFAULT '',
         storage_furniture TEXT NOT NULL DEFAULT '',
         storage_zone TEXT NOT NULL DEFAULT '',

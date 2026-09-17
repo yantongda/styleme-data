@@ -34,15 +34,20 @@ img.Image _syntheticTee() {
   return im;
 }
 
-void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
-
-  Directory tmp = Directory.systemTemp.createTempSync('garment_std_test');
+/// 建一个用后即删的临时目录（addTearDown 只能在 test 体内注册）。
+Directory _newTmp() {
+  final Directory tmp = Directory.systemTemp.createTempSync('garment_std_test');
   addTearDown(() {
     if (tmp.existsSync()) tmp.deleteSync(recursive: true);
   });
+  return tmp;
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
 
   test('standardize 输出 800×1066 透明背景图 + 带袖骨架', () async {
+    final Directory tmp = _newTmp();
     final File input = File('${tmp.path}/tee.png');
     input.writeAsBytesSync(img.encodePng(_syntheticTee()));
 
@@ -61,12 +66,11 @@ void main() {
     expect(result.hasSkeleton, isTrue);
     expect(result.skeleton!.hasSleeves, isTrue);
 
-    // 3) 骨架相对标准画布：尺寸一致、关键点在 0~1、领口在摆之上。
+    // 3) 骨架相对标准画布：尺寸一致、领口在摆之上、关键点都在 0~1。
     expect(result.skeleton!.maskWidth, kGarmentStdWidth);
     expect(result.skeleton!.maskHeight, kGarmentStdHeight);
     expect(result.skeleton!.neckMid.y, lessThan(result.skeleton!.leftHem.y));
     expect(result.skeleton!.neckMid.x, closeTo(0.5, 0.1));
-    // 所有关键点都在 0~1 画布内。
     for (final kp in result.skeleton!.all) {
       expect(kp.x, greaterThanOrEqualTo(0.0));
       expect(kp.x, lessThanOrEqualTo(1.0));
@@ -76,6 +80,7 @@ void main() {
   });
 
   test('standardize 对不存在的文件优雅降级（不抛异常）', () async {
+    final Directory tmp = _newTmp();
     final File missing = File('${tmp.path}/no_such_file.png');
     final GarmentStandardizationResult result =
         await GarmentStandardizer.instance.standardize(missing, outDir: tmp);
@@ -84,6 +89,7 @@ void main() {
   });
 
   test('输出文件名带 _standardized 后缀且与输入同目录（缺省 outDir）', () async {
+    final Directory tmp = _newTmp();
     final File input = File('${tmp.path}/plain_tee.png');
     input.writeAsBytesSync(img.encodePng(_syntheticTee()));
 
