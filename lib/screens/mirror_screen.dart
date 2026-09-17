@@ -37,7 +37,8 @@ import '../widgets/outfit_preview_card.dart';
 ///
 /// 预留接口（硬件接入后启用）：
 /// - 远场语音：麦克风阵列 [MicArrayService]（mock）+ 唤醒词；
-/// - 外接摄像头：[ExternalCameraService]（mock），叠加真实镜像。
+/// - 外接摄像头：[ExternalCameraService]（共享目录桥已实装，抓拍叠加
+///   真实镜像；USB / HDMI 原生桥接预留）。
 ///
 /// 所有能力本地运行，无任何网络请求。
 class MirrorScreen extends ConsumerStatefulWidget {
@@ -51,11 +52,50 @@ class _MirrorScreenState extends ConsumerState<MirrorScreen> {
   /// 当前选中的推荐套装（语音「换一套」/ 手机遥控切换）。
   int _selected = 0;
 
+  /// 硬件试衣镜最近一次抓拍的照片路径（null = 未抓拍）。
+  String? _hardwareShotPath;
+
   /// 深色镜面配色（独立于系统亮暗主题，营造试衣镜氛围）。
   ColorScheme get _dark => ColorScheme.fromSeed(
         seedColor: const Color(0xFF6D5BD0),
         brightness: Brightness.dark,
       );
+
+  @override
+  void initState() {
+    super.initState();
+    // 试衣镜硬件对接：进入镜面模式即尝试连接（共享目录桥，零网络）。
+    _connectMirrorHardware();
+  }
+
+  /// 尝试连接试衣镜硬件（外接摄像头）。连接成功后刷新镜面状态文案。
+  Future<void> _connectMirrorHardware() async {
+    try {
+      if (ExternalCameraService.instance.isConnected) return;
+      final CameraSource? src =
+          await ExternalCameraService.instance.detectSource();
+      if (src == null) return;
+      final bool ok = await ExternalCameraService.instance.connect(src);
+      if (ok && mounted) setState(() {});
+    } catch (_) {
+      // 检测失败按未接入处理（与 mock 行为兼容）。
+    }
+  }
+
+  /// 硬件抓拍：从试衣镜摄像头取一帧，叠加显示在镜面中。
+  Future<void> _captureFromMirror() async {
+    try {
+      final File? shot = await ExternalCameraService.instance.captureFrame();
+      if (shot == null) {
+        _speak('暂未抓拍到画面，请确认硬件已就绪');
+        return;
+      }
+      setState(() => _hardwareShotPath = shot.path);
+      _speak('已抓拍');
+    } catch (_) {
+      _speak('抓拍失败，请重试');
+    }
+  }
 
   // -------------------- 语音 + 遥控消费（与首页一致的指令表） --------------------
 
@@ -416,6 +456,35 @@ class _MirrorScreenState extends ConsumerState<MirrorScreen> {
                 : '外接摄像头：接口已预留',
             style: TextStyle(fontSize: 14, color: _dark.onSurfaceVariant),
           ),
+          if (ExternalCameraService.instance.isConnected) ...<Widget>[
+            SizedBox(height: StyleScale.scaled(16, context)),
+            OutlinedButton.icon(
+              onPressed: _captureFromMirror,
+              icon: const Icon(Icons.photo_camera_outlined),
+              label: const Text('硬件抓拍'),
+            ),
+          ],
+          if (_hardwareShotPath != null) ...<Widget>[
+            SizedBox(height: StyleScale.scaled(12, context)),
+            Flexible(
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: StyleScale.scaled(32, context),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.file(
+                    File(_hardwareShotPath!),
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, Object e, StackTrace? st) => Text(
+                      '抓拍图已失效',
+                      style: TextStyle(color: _dark.onSurfaceVariant),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );

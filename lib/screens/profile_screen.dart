@@ -445,12 +445,25 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   : '未接入（接口已预留）',
               style: theme.textTheme.bodySmall,
             ),
-            onTap: () => _showMirrorCapabilityDialog(
-              context,
-              title: '外接摄像头（试衣镜预留）',
-              message: '未接入外接摄像头。试衣镜硬件（USB / HDMI / 内嵌摄像头）接入后，'
-                  '衣橱录入与档案照片可直接使用外接摄像头拍摄。',
-            ),
+            onTap: () async {
+              // 硬件对接：实时检测（共享目录桥），命中即连接。
+              final CameraSource? src =
+                  await ExternalCameraService.instance.detectSource();
+              if (src != null) {
+                await ExternalCameraService.instance.connect(src);
+              }
+              if (!mounted) return;
+              _showMirrorCapabilityDialog(
+                context,
+                title: '外接摄像头（试衣镜硬件）',
+                message: src == null
+                    ? '未接入外接摄像头。共享目录桥就绪后，试衣镜主板把相机帧'
+                        '落入 mirror_capture/inbox（或放 mirror_device.json'
+                        ' 宣告标记），USB / HDMI 原生桥接后续接入。'
+                    : '已接入（${kCameraSourceLabels[src]}，共享目录桥）。'
+                        '进入试衣镜模式即可硬件抓拍。',
+              );
+            },
           ),
           ListTile(
             leading: const Icon(Icons.graphic_eq_outlined),
