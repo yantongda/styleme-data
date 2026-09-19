@@ -224,7 +224,11 @@ void main() {
   });
 
   group('下载前确认策略（任务 5，无 connectivity 依赖）', () {
-    test('探测实现默认不可用 → unknown（红线禁止 connectivity 类插件）', () async {
+    test('测试环境无原生通道 → 优雅回退 unknown（绝不假报 WiFi）', () async {
+      // 真实实现走自研平台通道（Android ConnectivityManager / iOS NWPathMonitor，
+      // 见 lib/services/network_type_service.dart，零第三方包）；单测环境没有原生
+      // 实现，必须回退 unknown，由策略层按「可能计费」保守处理 —— 否则等价于
+      // 在移动网络下静默下载 GB 级模型。
       expect(await detectDownloadNetworkType(), DownloadNetworkType.unknown);
     });
 

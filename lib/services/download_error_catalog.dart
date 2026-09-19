@@ -22,6 +22,9 @@ enum DownloadFailureKind {
   /// 用户取消。
   cancelled,
 
+  /// 用户暂停（**保留已下载分片**，可继续）。
+  paused,
+
   /// 未知（兜底）。
   unknown,
 }
@@ -58,6 +61,15 @@ DownloadFailure classifyDownloadFailure(String? error) {
     );
   }
   final String e = error.toLowerCase();
+
+  // 暂停优先于取消：暂停同样中断，但语义是「可继续」而非终止。
+  if (error.contains('暂停') || e.contains('pause')) {
+    return const DownloadFailure(
+      kind: DownloadFailureKind.paused,
+      reason: '已暂停，可继续下载',
+      canRetry: true,
+    );
+  }
 
   if (error.contains('取消') || e.contains('cancel')) {
     return const DownloadFailure(

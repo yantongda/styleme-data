@@ -9,8 +9,10 @@ import '../core/model_manager.dart';
 import '../core/model_path_store.dart';
 import '../providers/model_provider.dart';
 import '../services/download_error_catalog.dart';
+import '../services/model_download_service.dart';
 import '../services/model_manifest_service.dart';
 import '../services/model_scan_service.dart';
+import 'download_consent_flow.dart';
 
 /// 模型管理页：查看 / 下载 / 使用 / 删除预置模型，支持分组、一键下载推荐、
 /// 批量进度与已用空间展示。
@@ -389,6 +391,22 @@ class _ModelManagementScreenState extends ConsumerState<ModelManagementScreen> {
       }
       return;
     }
+    // 批量下载前同样过网络门禁（按合计体积；探测不可用 / 移动网络必须确认）。
+    final int totalMb = targets.fold<int>(
+      0,
+      (int sum, ModelInfo m) => sum + m.sizeMb,
+    );
+    final DownloadGate gate = await confirmDownloadWithNetworkGate(
+      context,
+      modelId: targets.first.id,
+      modelName: '推荐模型（共 ${targets.length} 个）',
+      sizeMb: totalMb,
+    );
+    if (!mounted) return;
+    if (gate != DownloadGate.proceed) {
+      // 仅 WiFi：已入队，等连上 WiFi 自动开始（首个模型作为触发标识）。
+      return;
+    }
     await mp.startBatchDownload();
   }
 
@@ -682,6 +700,11 @@ class _ModelCardState extends ConsumerState<_ModelCard> {
                   ),
                 ),
               ),
+            if (status == ModelDownloadStatus.downloading ||
+                status == ModelDownloadStatus.paused) ...<Widget>[
+              const SizedBox(height: 8),
+              _buildDownloadProgress(mp, status),
+            ],
             if (_expanded) ..._detailRows(theme),
           ],
         ),
@@ -755,6 +778,16 @@ class _ModelCardState extends ConsumerState<_ModelCard> {
               textAlign: TextAlign.right,
             ),
           ],
+        ),
+      );
+    }
+    if (status == ModelDownloadStatus.paused) {
+      return const SizedBox(
+        width: 92,
+        child: Text(
+          '已暂停',
+          style: TextStyle(fontSize: 12, color: Colors.orange),
+          textAlign: TextAlign.right,
         ),
       );
     }
@@ -942,7 +975,72 @@ class _ModelCardState extends ConsumerState<_ModelCard> {
     ];
   }
 
+  /// 下载进度明细：进度条 + 已下载/总量 + 速度 + 剩余时间 + 暂停/继续/取消。
+  Widget _buildDownloadProgress(
+    ModelProvider mp,
+    ModelDownloadStatus status,
+  ) {
+    final double progress = mp.progressOf(info.id);
+    final ModelDownloadProgress? detail = mp.progressDetailOf(info.id);
+    final bool paused = status == ModelDownloadStatus.paused;
+    final List<String> parts = <String>[
+      if (detail != null) detail.progressText,
+      if (detail != null && detail.speedText.isNotEmpty) detail.speedText,
+      if (detail != null && detail.etaText.isNotEmpty)
+        '剩余 ${detail.etaText}',
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        LinearProgressIndicator(value: progress > 0 ? progress : null),
+        const SizedBox(height: 6),
+        Text(
+          parts.isEmpty
+              ? (paused ? '已暂停，可继续下载' : '正在建立连接…')
+              : parts.join(' · '),
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        const SizedBox(height: 4),
+        Row(
+          children: <Widget>[
+            if (paused)
+              FilledButton.tonal(
+                onPressed: () => mp.resumeDownload(info),
+                child: const Text('继续', style: TextStyle(fontSize: 12)),
+              )
+            else
+              OutlinedButton(
+                onPressed: () => mp.pauseDownload(info.id),
+                child: const Text('暂停', style: TextStyle(fontSize: 12)),
+              ),
+            const SizedBox(width: 8),
+            TextButton(
+              onPressed: () => mp.cancelDownload(info.id),
+              child: const Text('取消', style: TextStyle(fontSize: 12)),
+            ),
+            const Spacer(),
+            if (paused)
+              Text(
+                '已保留下载内容，可续传',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
   Future<void> _download(ModelProvider mp) async {
+    // 下载前网络门禁：移动网络 / 探测不可用 / 大文件必须用户确认；
+    // 选「仅 WiFi 下载」→ 入队（连上 WiFi 自动开始），本次不下载。
+    final DownloadGate gate = await confirmDownloadWithNetworkGate(
+      context,
+      modelId: info.id,
+      modelName: info.name,
+      sizeMb: info.sizeMb,
+    );
+    if (!mounted) return;
+    if (gate != DownloadGate.proceed) return;
     await mp.startDownload(info);
     if (!mounted) return;
     final ModelDownloadStatus s = mp.statusOf(info.id);

@@ -84,12 +84,22 @@ class ModelDownloadProgress {
 /// 下载取消令牌：调用 [cancel] 即可中断进行中的下载（中断后清理临时文件）。
 class DownloadCancelToken {
   bool _cancelled = false;
+  bool _keepPartial = false;
 
-  /// 是否已请求取消。
+  /// 是否已请求取消 / 暂停。
   bool get isCancelled => _cancelled;
 
-  /// 请求取消（UI 「取消」按钮触发）。
+  /// 中断后是否保留已下载分片（暂停=true → 可断点续传；取消=false → 清理）。
+  bool get keepPartial => _keepPartial;
+
+  /// 请求取消（UI 「取消」按钮触发）：中断并清理临时分片。
   void cancel() => _cancelled = true;
+
+  /// 请求暂停（UI 「暂停」按钮触发）：中断但**保留分片**，便于接着下。
+  void pause() {
+    _keepPartial = true;
+    _cancelled = true;
+  }
 }
 
 /// 取消异常：下载被用户取消。
@@ -210,31 +220,40 @@ class ModelDownloadService {
     String? lastError;
     for (final String url in info.downloadUrls) {
       try {
+        // 关键：所有分片先写 `.part`，完成后原子改名为目标文件。
+        // 这样「读 .part 长度 → Range 续传」才真的接得上（早期版本把数据
+        // 直接写进目标文件，却从 .part 读断点，续传恒为 0）。
         final bool ok = await _downloadOne(
           url: url,
-          destPath: destPath,
+          destPath: partPath,
           start: start,
           onProgress: onProgress,
           cancel: cancel,
         );
         if (ok) {
-          // MD5 校验（配置了才校验）。
+          // MD5 校验（配置了才校验，作用于完整分片）。
           if (info.md5.isNotEmpty) {
-            final String actual = await _md5Of(destPath);
-            if (_equalsIgnoreCase(actual, info.md5)) {
-              return ModelDownloadOutcome(success: true, path: destPath);
+            final String actual = await _md5Of(partPath);
+            if (!_equalsIgnoreCase(actual, info.md5)) {
+              await _safeDelete(partPath);
+              lastError = 'MD5 校验失败（文件可能损坏）';
+              // 校验失败：重置断点，尝试下一个镜像重新下载。
+              start = 0;
+              continue;
             }
-            await _safeDelete(destPath);
-            lastError = 'MD5 校验失败（文件可能损坏）';
-            // 校验失败：重置断点，尝试下一个镜像重新下载。
-            start = 0;
-            await _safeDelete(partPath);
-            continue;
           }
+          await _promote(partPath, destPath);
           return ModelDownloadOutcome(success: true, path: destPath);
         }
+        // 该镜像中途失败：保留已下分片，下一个镜像接着续传。
+        start = await File(partPath).exists()
+            ? await File(partPath).length()
+            : start;
       } on DownloadCancelledException {
-        // 用户取消：清理临时文件并上浮。
+        // 暂停：保留分片，用户可随时「继续」；取消：清理分片。
+        if (cancel?.keepPartial == true) {
+          return ModelDownloadOutcome.failure('下载已暂停（可继续）');
+        }
         await _safeDelete(partPath);
         return ModelDownloadOutcome.failure('下载已取消');
       } catch (e) {
@@ -244,6 +263,22 @@ class ModelDownloadService {
     await _safeDelete(partPath);
     return ModelDownloadOutcome.failure(lastError ?? '所有镜像均不可用');
   }
+
+  /// 将完整分片提升为目标文件（优先 rename，跨设备时退化为复制）。
+  Future<void> _promote(String partPath, String destPath) async {
+    final File part = File(partPath);
+    try {
+      final File dest = File(destPath);
+      if (await dest.exists()) await dest.delete();
+      await part.rename(destPath);
+    } catch (_) {
+      await File(destPath).writeAsBytes(await part.readAsBytes(), flush: true);
+      await _safeDelete(partPath);
+    }
+  }
+
+  /// 丢弃某目标的未完成分片（「取消」或清理空间时调用）。
+  Future<void> discardPartial(String destPath) => _safeDelete('$destPath.part');
 
   /// 单镜像下载（支持 Range 续传 / 进度 / 取消）。
   Future<bool> _downloadOne({
@@ -362,6 +397,7 @@ class ModelDownloadService {
           info: info,
           destDir: destDir,
           asrMode: info.type == ModelType.asr,
+          cancel: cancel,
           onProgress: (ModelDownloadProgress p) {
             onEachProgress?.call(info, p.fraction);
           },
@@ -416,6 +452,7 @@ class ModelDownloadService {
     required String destDir,
     ProgressCallback? onProgress,
     bool asrMode = false,
+    DownloadCancelToken? cancel,
   }) async {
     final String ext = info.archiveType == 'zip' ? 'zip' : 'tar.bz2';
     final String tempPath = '$destDir.tmp.$ext';
@@ -423,6 +460,7 @@ class ModelDownloadService {
       info: info,
       destPath: tempPath,
       onProgress: onProgress,
+      cancel: cancel,
     );
     if (!outcome.success) return false;
 

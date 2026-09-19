@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -14,6 +15,7 @@ import '../services/model_download_service.dart';
 import '../services/model_manifest_service.dart';
 import '../services/sherpa_asr_service.dart';
 import '../services/sherpa_tts_service.dart';
+import '../services/wifi_only_queue.dart';
 
 /// 单个模型的下载/使用状态。
 enum ModelDownloadStatus {
@@ -28,6 +30,9 @@ enum ModelDownloadStatus {
 
   /// 下载失败。
   failed,
+
+  /// 已暂停（**保留分片**，可继续）。
+  paused,
 }
 
 /// 模型管理状态（Riverpod）：清单、下载进度、当前模型、切换与删除。
@@ -111,10 +116,17 @@ class ModelProvider extends ChangeNotifier {
   final Map<String, DownloadCancelToken> _tokens =
       <String, DownloadCancelToken>{};
 
+  /// 各模型最近一次进度明细（速度 / 剩余时间 / 已下载字节）。
+  final Map<String, ModelDownloadProgress> _progressDetail =
+      <String, ModelDownloadProgress>{};
+
   ModelDownloadStatus statusOf(String id) =>
       _status[id] ?? ModelDownloadStatus.notDownloaded;
   double progressOf(String id) => _progress[id] ?? 0.0;
   String? errorOf(String id) => _errors[id];
+
+  /// 进度明细（速度 / 剩余时间 / 已下载量）；无记录返回 null。
+  ModelDownloadProgress? progressDetailOf(String id) => _progressDetail[id];
 
   // ==================== 批量下载（一键推荐） ====================
 
@@ -154,7 +166,37 @@ class ModelProvider extends ChangeNotifier {
     await _syncActiveFromVersions();
     await _copyBuiltinModels();
     await loadManifest();
+    _wireWifiOnlyQueue();
   }
+
+  /// 装配「仅 WiFi 下载」队列：注册自动开始回调并启动监听（幂等）。
+  ///
+  /// 队列只在**探测到 WiFi** 时触发；探测不可用时不会假装能开始。
+  void _wireWifiOnlyQueue() {
+    WifiOnlyQueueService.instance.onWifiAvailable = _autoStartQueuedDownload;
+    unawaited(WifiOnlyQueueService.instance.checkNow());
+    WifiOnlyQueueService.instance.startWatcher();
+  }
+
+  /// 队列回调：按 id 找到模型并自动开始下载（用户此前已明确同意）。
+  Future<void> _autoStartQueuedDownload(String modelId) async {
+    // 清单可能尚未就绪：确保拿到最新清单再找。
+    if (_models.isEmpty) await loadManifest();
+    for (final ModelInfo m in _models) {
+      if (m.id == modelId) {
+        await startDownload(m);
+        return;
+      }
+    }
+  }
+
+  /// 是否存在「仅 WiFi 下载」待办（UI 提示用）。
+  Future<bool> get hasQueuedWifiDownload =>
+      WifiOnlyQueueService.instance.hasPending;
+
+  /// 最近一次队列自动开始的提示（空串表示无）。
+  String get wifiQueueNotice =>
+      WifiOnlyQueueService.instance.lastAutoStartNotice;
 
   /// 首次启动将随 App 内置的模型资源（assets/models/*.tflite/.onnx）拷贝到沙盒
   /// models/ 目录，使其可被统一后端直接加载，标记「已内置」。
@@ -292,6 +334,7 @@ class ModelProvider extends ChangeNotifier {
     if (statusOf(info.id) == ModelDownloadStatus.downloading) return;
     _status[info.id] = ModelDownloadStatus.downloading;
     _progress[info.id] = 0.0;
+    _progressDetail.remove(info.id);
     _errors[info.id] = null;
     notifyListeners();
 
@@ -303,14 +346,21 @@ class ModelProvider extends ChangeNotifier {
       token,
       (ModelDownloadProgress p) {
         _progress[info.id] = p.fraction;
+        // 明细供 UI 展示「已下载/总量 · 速度 · 剩余时间」。
+        _progressDetail[info.id] = p;
         notifyListeners();
       },
     );
 
+    final bool paused = token.keepPartial;
     _tokens.remove(info.id);
     if (!outcome.success) {
-      _status[info.id] = ModelDownloadStatus.failed;
+      // 暂停：状态可继续（保留分片）；其余：失败（可重试）。
+      _status[info.id] = paused
+          ? ModelDownloadStatus.paused
+          : ModelDownloadStatus.failed;
       _errors[info.id] = outcome.error;
+      if (!paused) _progressDetail.remove(info.id);
       notifyListeners();
       return;
     }
@@ -368,6 +418,7 @@ class ModelProvider extends ChangeNotifier {
         destDir: destDir,
         onProgress: onProgress,
         asrMode: info.type == ModelType.asr,
+        cancel: token,
       );
       if (!ok) {
         return ModelDownloadOutcome.failure('归档解压失败（文件可能损坏或模型不匹配）');
@@ -385,13 +436,52 @@ class ModelProvider extends ChangeNotifier {
     );
   }
 
-  /// 取消下载（清理临时文件）。
-  void cancelDownload(String id) {
+  /// 取消下载（**清理临时分片**，不保留断点）。
+  Future<void> cancelDownload(String id) async {
     _tokens[id]?.cancel();
+    _tokens.remove(id);
+    _progressDetail.remove(id);
+    _progress[id] = 0.0;
+    _status[id] = ModelDownloadStatus.notDownloaded;
+    _errors[id] = null;
+    notifyListeners();
+    await _discardPartialFor(id);
+  }
+
+  /// 暂停下载（**保留已下载分片**，随后可 [resumeDownload] 续传）。
+  void pauseDownload(String id) {
+    _tokens[id]?.pause();
     if (_status[id] == ModelDownloadStatus.downloading) {
-      _status[id] = ModelDownloadStatus.notDownloaded;
-      _progress[id] = 0.0;
+      _status[id] = ModelDownloadStatus.paused;
+      _errors[id] = '下载已暂停（可继续）';
       notifyListeners();
+    }
+  }
+
+  /// 继续下载（复用 `.part` 分片做断点续传）。
+  Future<void> resumeDownload(ModelInfo info) async {
+    if (_status[info.id] == ModelDownloadStatus.downloading) return;
+    _errors[info.id] = null;
+    await startDownload(info);
+  }
+
+  /// 删除某模型未完成的分片（按文件或归档临时路径）。
+  Future<void> _discardPartialFor(String id) async {
+    for (final ModelInfo m in _models) {
+      if (m.id != id) continue;
+      try {
+        final Directory dir = await ModelPaths.modelsDirectory();
+        if (m.archiveType != 'none') {
+          final String ext = m.archiveType == 'zip' ? 'zip' : 'tar.bz2';
+          await ModelDownloadService.instance.discardPartial(
+            '${p.join(dir.path, m.type.name)}.tmp.$ext',
+          );
+        } else {
+          await ModelDownloadService.instance
+              .discardPartial(p.join(dir.path, m.fileName));
+        }
+      } catch (_) {}
+      return;
     }
   }
 

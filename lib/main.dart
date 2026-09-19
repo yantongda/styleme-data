@@ -5,6 +5,7 @@ import 'app.dart';
 import 'core/model_manager.dart';
 import 'core/performance_settings.dart';
 import 'core/personalization_service.dart';
+import 'services/network_type_service.dart';
 import 'services/notification_service.dart';
 import 'services/piper_tts_service.dart';
 
@@ -21,6 +22,11 @@ Future<void> main() async {
 
   // 注册模型管理器（监听系统低内存回调，自动释放非核心模型与图片缓存）。
   ModelManager.instance.registerObserver();
+
+  // 网络类型探测：装配平台通道实现（Android ConnectivityManager /
+  // iOS NWPathMonitor，零第三方包、零网络请求）。用于「移动网络必须提示」
+  // 与「仅 WiFi 下载 → 连上 WiFi 自动开始」；通道不可用时按未知处理（保守提示）。
+  installPlatformNetworkTypeProbe();
 
   // 设备性能检测（RAM / 核心数 → 等级），驱动自动降级策略；幂等，
   // 启动页会再次确保已完成。失败不阻塞启动（保留默认 medium）。

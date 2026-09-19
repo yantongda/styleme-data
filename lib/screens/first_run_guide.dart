@@ -13,11 +13,11 @@ import '../core/voice_prefs.dart';
 import '../models/user_profile.dart';
 import '../providers/user_provider.dart';
 import '../providers/voice_provider.dart';
-import '../services/download_network_policy.dart';
 import '../services/model_manifest_service.dart';
 import '../services/offline_asr_service.dart';
 import '../services/permission_service.dart';
 import '../services/voice_service.dart';
+import 'download_consent_flow.dart';
 
 /// 首次使用语音引导（**全程语音引导，无需阅读**）。
 ///
@@ -686,8 +686,9 @@ class _FirstRunGuideScreenState extends ConsumerState<FirstRunGuideScreen> {
   /// 1. 模型信息取自**内置清单**（真实名称 / 体积 / 描述），不再硬编码「1.1GB」；
   /// 2. 按**设备内存档位**推荐（复用 [DeviceUtils.getRecommendedModelId]）——
   ///    4GB 低端机推轻量版，避免推 1.1GB 后跑不动；
-  /// 3. 点「立即下载」后按「网络类型 + 体积」走**下载同意策略**
-  ///    （[evaluateDownloadConsent]），无法探测网络时保守提示。
+  /// 3. 点「立即下载」后走**共享网络门禁**（[confirmDownloadWithNetworkGate]）：
+  ///    真实探测网络类型（自研平台通道，零第三方包）；移动网络 / 探测不可用 /
+  ///    大文件必须用户确认；选「仅 WiFi 下载」→ 入队，连上 WiFi 自动开始。
   Future<void> _promptModelDownload() async {
     if (_downloadPromptShown) return;
     _downloadPromptShown = true;
@@ -734,53 +735,23 @@ class _FirstRunGuideScreenState extends ConsumerState<FirstRunGuideScreen> {
       return;
     }
 
-    // 按「网络类型 + 体积」判定是否需要二次确认。
-    final DownloadNetworkType network = await detectDownloadNetworkType();
-    final DownloadConsent consent = evaluateDownloadConsent(
-      network: network,
+    // 网络门禁：探测真实网络类型后按「体积 + 计费风险」决定是否必须确认。
+    final DownloadGate gate = await confirmDownloadWithNetworkGate(
+      context,
+      modelId: recommended?.id ?? '',
+      modelName: name,
       sizeMb: sizeMb,
     );
     if (!mounted) return;
-
-    if (consent != DownloadConsent.notNeeded) {
-      final _DownloadChoice? choice = await showDialog<_DownloadChoice>(
-        context: context,
-        barrierDismissible: false,
-        builder: (BuildContext c) => AlertDialog(
-          title: const Text('确认下载'),
-          content: Text(
-            downloadConsentMessage(consent, modelName: name, sizeMb: sizeMb),
-          ),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.pop(c, _DownloadChoice.cancel),
-              child: const Text('取消'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(c, _DownloadChoice.wifiOnly),
-              child: const Text('仅 WiFi 下载'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(c, _DownloadChoice.proceed),
-              child: const Text('继续下载'),
-            ),
-          ],
-        ),
-      );
-      if (!mounted) return;
-      if (choice == null || choice == _DownloadChoice.cancel) {
-        context.pushReplacement('/');
-        return;
-      }
-      if (choice == _DownloadChoice.wifiOnly) {
-        // **如实告知**：联网类型检测当前不可用（项目红线禁止 connectivity 类插件），
-        // 因此「等 WiFi 自动开始」无法兑现 —— 不做无法实现的承诺，
-        // 改为提示稍后手动下载。
-        _speak('已记录。当前无法自动检测 WiFi，请稍后在「模型管理」中开始下载。');
-        if (!mounted) return;
-        context.pushReplacement('/');
-        return;
-      }
+    if (gate == DownloadGate.queuedWifiOnly) {
+      // 已入队（持久化）：连上 WiFi 时由等待队列自动开始下载。
+      _speak('已加入等待队列，连上 WiFi 后会自动开始下载。');
+      context.pushReplacement('/');
+      return;
+    }
+    if (gate == DownloadGate.cancelled) {
+      context.pushReplacement('/');
+      return;
     }
 
     // 立即下载：跳转模型管理页并自动开始（extra: true → autoDownload）。
@@ -849,14 +820,3 @@ class _FirstRunGuideScreenState extends ConsumerState<FirstRunGuideScreen> {
   }
 }
 
-/// 下载确认弹窗的用户选择（对应「继续下载 / 仅 WiFi 下载 / 取消」三个按钮）。
-enum _DownloadChoice {
-  /// 继续下载（用户已知情，可能是移动网络）。
-  proceed,
-
-  /// 仅 WiFi 下载：当前不计流量，但需要另找时机手动开始。
-  wifiOnly,
-
-  /// 取消：保留模型管理页手动下载的可能性。
-  cancel,
-}
