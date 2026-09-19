@@ -62,15 +62,42 @@ def shell(cmd, timeout=60):
 
 
 def device_ready():
-    out = run(["devices"], timeout=30) or ""
-    lines = [l for l in out.splitlines()[1:] if l.strip()]
-    if not lines:
-        print("[ERR] no device attached. Connect the phone via USB, enable")
-        print("      Developer options -> USB debugging, then accept the prompt.")
+    """严格解析 `adb devices` 的设备行（忽略 daemon 启动信息与空行）。
+
+    注意：daemon 启动提示走 stderr，若与 stdout 混在一起会被误判为「已连接」。
+    """
+    exe = adb_path()
+    if exe is None:
+        print("[ERR] adb not found; set the path in ADB_CANDIDATES")
         return False
-    for l in lines:
-        print("      device:", l.strip())
-    return True
+    try:
+        r = subprocess.run([exe, "devices"], capture_output=True, timeout=30)
+    except subprocess.TimeoutExpired:
+        print("[ERR] adb devices timeout")
+        return False
+    out = r.stdout.decode("utf-8", "replace")
+    found = []
+    for line in out.splitlines()[1:]:
+        line = line.strip()
+        if not line or line.startswith("*"):
+            continue
+        parts = line.split()
+        if len(parts) >= 2:
+            found.append((parts[0], parts[1]))
+    if not found:
+        print("[ERR] no device attached. Steps:")
+        print("      1) connect the phone via USB (data cable, not charge-only)")
+        print("      2) Settings -> Developer options -> USB debugging ON")
+        print("      3) accept the 'Allow USB debugging?' prompt on the phone")
+        return False
+    ok = True
+    for serial, state in found:
+        print("      device: %s (%s)" % (serial, state))
+        if state != "device":
+            print("      [WARN] state is '%s' - unlock the phone / accept the "
+                  "USB debugging prompt" % state)
+            ok = False
+    return ok
 
 
 def cmd_status():

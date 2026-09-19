@@ -332,6 +332,7 @@ class ModelProvider extends ChangeNotifier {
   Future<void> startDownload(ModelInfo info) async {
     if (!canDownload(info)) return;
     if (statusOf(info.id) == ModelDownloadStatus.downloading) return;
+    debugPrint('[DL] start id=${info.id} size=${info.sizeMb}MB');
     _status[info.id] = ModelDownloadStatus.downloading;
     _progress[info.id] = 0.0;
     _progressDetail.remove(info.id);
@@ -360,6 +361,8 @@ class ModelProvider extends ChangeNotifier {
           ? ModelDownloadStatus.paused
           : ModelDownloadStatus.failed;
       _errors[info.id] = outcome.error;
+      debugPrint("[DL] ${paused ? 'paused' : 'failed'} "
+          'id=${info.id} error=${outcome.error}');
       if (!paused) _progressDetail.remove(info.id);
       notifyListeners();
       return;
@@ -396,6 +399,7 @@ class ModelProvider extends ChangeNotifier {
       _downloaded.add(info.fileName);
     }
     if (info.type == ModelType.llm) _activeFileName = info.fileName;
+    debugPrint('[DL] done id=${info.id} path=${outcome.path}');
     await _refreshTotalBytes();
     notifyListeners();
   }
@@ -450,6 +454,7 @@ class ModelProvider extends ChangeNotifier {
 
   /// 暂停下载（**保留已下载分片**，随后可 [resumeDownload] 续传）。
   void pauseDownload(String id) {
+    debugPrint('[DL] pause id=$id');
     _tokens[id]?.pause();
     if (_status[id] == ModelDownloadStatus.downloading) {
       _status[id] = ModelDownloadStatus.paused;
@@ -461,6 +466,7 @@ class ModelProvider extends ChangeNotifier {
   /// 继续下载（复用 `.part` 分片做断点续传）。
   Future<void> resumeDownload(ModelInfo info) async {
     if (_status[info.id] == ModelDownloadStatus.downloading) return;
+    debugPrint('[DL] resume id=${info.id}');
     _errors[info.id] = null;
     await startDownload(info);
   }

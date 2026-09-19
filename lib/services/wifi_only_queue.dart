@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'download_network_policy.dart';
@@ -64,6 +65,7 @@ class WifiOnlyQueueService {
       // 持久化失败：本次会话内仍可自动开始（下面 startWatcher 读不到记录时会
       // 立即停止），不影响主流程。
     }
+    debugPrint('[WIFI-QUEUE] enqueued model=$modelId');
     startWatcher();
   }
 
@@ -106,6 +108,8 @@ class WifiOnlyQueueService {
       return false;
     }
     final DownloadNetworkType network = await detectDownloadNetworkType();
+    debugPrint('[WIFI-QUEUE] check net=${network.name} '
+        'pending=${p.modelId} canStart=${p.canStartNow(network)}');
     if (!p.canStartNow(network)) return false;
 
     final Future<void> Function(String)? handler = onWifiAvailable;
@@ -113,6 +117,7 @@ class WifiOnlyQueueService {
 
     await clear();
     try {
+      debugPrint('[WIFI-QUEUE] auto-start model=${p.modelId} (wifi ready)');
       await handler(p.modelId);
       lastAutoStartNotice = '已连接 WiFi，正在自动下载模型…';
       return true;

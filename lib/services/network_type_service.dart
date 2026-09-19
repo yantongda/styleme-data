@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/services.dart' show MethodChannel;
 
 import 'download_network_policy.dart';
@@ -32,8 +33,12 @@ class PlatformNetworkTypeProbe implements NetworkTypeProbe {
       final String? raw = await channel
           .invokeMethod<String>('currentNetworkType')
           .timeout(timeout);
-      return parseNetworkType(raw);
-    } catch (_) {
+      final DownloadNetworkType type = parseNetworkType(raw);
+      // 真机验证可观测性：`adb logcat | grep '\[NET\]'`。
+      debugPrint('[NET] raw=$raw type=${type.name}');
+      return type;
+    } catch (e) {
+      debugPrint('[NET] probe failed ($e) -> unknown');
       return DownloadNetworkType.unknown;
     }
   }

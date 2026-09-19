@@ -297,6 +297,8 @@ class ModelDownloadService {
       if (start > 0) request.headers.set('Range', 'bytes=$start-');
       final HttpClientResponse response =
           await request.close().timeout(timeout);
+      // 断点续传取证：206 表示服务端接受了 Range（真机可 grep '\[DL\] GET'）。
+      debugPrint('[DL] GET start=$start -> ${response.statusCode}');
 
       // 200（从头）或 206（续传）均可接受；其他状态码视为失败。
       if (response.statusCode != 200 && response.statusCode != 206) {
