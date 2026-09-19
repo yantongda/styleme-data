@@ -81,6 +81,9 @@ flutter_tools.snapshot.*
 /docs/store_assets/screenshots/*
 !/docs/store_assets/screenshots/.gitkeep
 
+# === On-device verification artifacts (personal device screenshots) ===
+/verify_shots/
+
 # === Signing secrets (local only, see docs/build_release_guide.md 2.1/2.2) ===
 /android/key.properties
 /android/app/upload-keystore.jks

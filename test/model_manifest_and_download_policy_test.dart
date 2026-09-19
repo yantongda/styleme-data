@@ -79,7 +79,8 @@ void main() {
       };
 
       final ModelInfo standard = byId['qwen2.5-1.5b-q4_k_m']!;
-      expect(standard.sizeMb, 1100);
+      // 体积按**实测字节数**登记（HTTP Content-Range 真实总长 ÷ 1024²）。
+      expect(standard.sizeMb, 1066);
       expect(standard.minRamGb, 6);
       expect(standard.priority, ModelPriority.required);
       expect(standard.recommended, isTrue, reason: '标准版应标记为推荐');
@@ -88,24 +89,44 @@ void main() {
       expect(standard.downloadUrls.first, contains('modelscope.cn'));
 
       final ModelInfo light = byId['qwen2.5-0.5b-q4_k_m']!;
-      expect(light.sizeMb, 400);
+      expect(light.sizeMb, 469, reason: '轻量版真实约 469MB（旧值 400MB 低估 17%）');
       expect(light.minRamGb, 4);
       expect(light.recommended, isFalse);
 
       final ModelInfo plus = byId['qwen2.5-3b-q4_k_m']!;
-      expect(plus.sizeMb, 2200);
+      expect(plus.sizeMb, 2008, reason: '增强版真实约 2008MB（旧值 2200MB 高估）');
       expect(plus.minRamGb, 8);
       expect(plus.recommended, isFalse);
     });
 
-    test('合并后 asr / tts 条目与其多镜像链接仍然保留', () {
+    test('asr / tts 保留可用镜像（死链已清理）', () {
       final List<ModelInfo> all = parsedManifest();
       final ModelInfo asr = all.firstWhere((ModelInfo m) => m.type == ModelType.asr);
       final ModelInfo tts = all.firstWhere((ModelInfo m) => m.type == ModelType.tts);
-      expect(asr.downloadUrls, hasLength(2), reason: 'asr 应保留 github + hf-mirror 双镜像');
-      expect(tts.downloadUrls, hasLength(2));
+      // hf-mirror 上这两个仓库**不含归档**（实测 404），死链已移除；
+      // 归档仅 GitHub Releases 提供，备用镜像待补。
+      expect(asr.downloadUrls, hasLength(1));
+      expect(tts.downloadUrls, hasLength(1));
+      expect(asr.downloadUrls.single, contains('github.com'));
+      expect(tts.downloadUrls.single, contains('github.com'));
       expect(asr.archiveType, 'tar.bz2');
       expect(asr.isSystemNative, isFalse);
+    });
+
+    test('LLM 体积与实测字节数一致（避免用户看到的数字与实际不符）', () {
+      final List<Map<String, dynamic>> entries = manifestEntries();
+      for (final Map<String, dynamic> e in entries) {
+        if (e['type'] != 'llm') continue;
+        final num? bytes = e['size_bytes'] as num?;
+        final num mb = e['size_mb'] as num;
+        expect(bytes, isNotNull, reason: '${e['id']} 缺少实测字节数');
+        final double mib = bytes! / (1024 * 1024);
+        expect(
+          (mib - mb).abs(),
+          lessThanOrEqualTo(1.0),
+          reason: '${e['id']} size_mb($mb) 与实测 ${mib.toStringAsFixed(1)}MiB 不符',
+        );
+      }
     });
 
     test('每条记录都有 id / 名称 / 文件名（UI 依赖）', () {

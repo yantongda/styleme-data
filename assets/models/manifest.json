@@ -6,7 +6,7 @@
       "id": "qwen2.5-1.5b-q4_k_m",
       "name": "标准版（推荐）",
       "description": "平衡效果与体积，适合大多数手机",
-      "size_mb": 1100,
+      "size_mb": 1066,
       "file_name": "qwen2.5-1.5b-instruct-q4_k_m.gguf",
       "quant": "Q4_K_M",
       "context_length": 1024,
@@ -16,14 +16,15 @@
       "download_urls": [
         "https://modelscope.cn/models/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/master/qwen2.5-1.5b-instruct-q4_k_m.gguf"
       ],
-      "md5": ""
+      "md5": "",
+      "size_bytes": 1117320736
     },
     {
       "type": "llm",
       "id": "qwen2.5-0.5b-q4_k_m",
       "name": "轻量版",
       "description": "体积小，适合低端手机",
-      "size_mb": 400,
+      "size_mb": 469,
       "file_name": "qwen2.5-0.5b-instruct-q4_k_m.gguf",
       "quant": "Q4_K_M",
       "context_length": 1024,
@@ -33,14 +34,15 @@
       "download_urls": [
         "https://modelscope.cn/models/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/master/qwen2.5-0.5b-instruct-q4_k_m.gguf"
       ],
-      "md5": ""
+      "md5": "",
+      "size_bytes": 491400032
     },
     {
       "type": "llm",
       "id": "qwen2.5-3b-q4_k_m",
       "name": "增强版",
       "description": "效果更好，适合高端手机",
-      "size_mb": 2200,
+      "size_mb": 2008,
       "file_name": "qwen2.5-3b-instruct-q4_k_m.gguf",
       "quant": "Q4_K_M",
       "context_length": 2048,
@@ -50,7 +52,8 @@
       "download_urls": [
         "https://modelscope.cn/models/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/master/qwen2.5-3b-instruct-q4_k_m.gguf"
       ],
-      "md5": ""
+      "md5": "",
+      "size_bytes": 2104932768
     },
     {
       "type": "asr",
@@ -60,15 +63,15 @@
       "size_mb": 71,
       "file_name": "sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23.tar.bz2",
       "download_urls": [
-        "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23.tar.bz2",
-        "https://hf-mirror.com/csukuangfj/sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23/resolve/main/sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23.tar.bz2"
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23.tar.bz2"
       ],
       "md5": "",
       "priority": 2,
       "min_ram_gb": 0,
       "quant": "INT8",
       "use_case": "离线中文语音识别（流式，按住说话）",
-      "archive_type": "tar.bz2"
+      "archive_type": "tar.bz2",
+      "note": "归档仅 GitHub Releases 提供；hf-mirror 无归档（实测 404），备用镜像待补（可自建 CDN 或 ModelScope 托管）。"
     },
     {
       "type": "tts",
@@ -78,15 +81,15 @@
       "size_mb": 45,
       "file_name": "sherpa-onnx-vits-zh-ll.tar.bz2",
       "download_urls": [
-        "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-vits-zh-ll.tar.bz2",
-        "https://hf-mirror.com/csukuangfj/sherpa-onnx-vits-zh-ll/resolve/main/sherpa-onnx-vits-zh-ll.tar.bz2"
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-vits-zh-ll.tar.bz2"
       ],
       "md5": "",
       "priority": 2,
       "min_ram_gb": 0,
       "quant": "INT8",
       "use_case": "离线中文自然语音播报",
-      "archive_type": "tar.bz2"
+      "archive_type": "tar.bz2",
+      "note": "归档仅 GitHub Releases 提供；hf-mirror 无归档（实测 404），备用镜像待补（可自建 CDN 或 ModelScope 托管）。"
     }
   ]
 }
