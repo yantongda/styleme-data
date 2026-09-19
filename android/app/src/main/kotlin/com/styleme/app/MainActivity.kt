@@ -1,7 +1,10 @@
 package com.styleme.app
 
+import android.content.Context
 import android.content.Intent
 import android.media.MediaPlayer
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Bundle
 import io.flutter.embedding.android.FlutterActivity
@@ -79,6 +82,41 @@ class MainActivity : FlutterActivity() {
                 }
                 else -> result.notImplemented()
             }
+        }
+
+        // 网络类型通道（**自研，不引入 connectivity 类插件**）：
+        // Dart 侧据此执行「移动网络必须提示」与「仅 WiFi 下载 → 连上 WiFi 自动开始」。
+        // 仅读取系统当前网络类型，不发起任何请求、不采集任何用户数据。
+        val networkChannel =
+            MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "styleme.network")
+        networkChannel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "currentNetworkType" -> result.success(currentNetworkType())
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    /**
+     * 当前网络类型：`wifi` / `mobile` / `none` / `unknown`。
+     *
+     * 以太网与 WiFi 同视为非计费（`wifi`）；缺少 ACCESS_NETWORK_STATE 等异常
+     * 一律返回 `unknown`，由 Dart 侧按「可能计费」保守提示。
+     */
+    private fun currentNetworkType(): String {
+        return try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return "unknown"
+            val network = cm.activeNetwork ?: return "none"
+            val caps = cm.getNetworkCapabilities(network) ?: return "none"
+            when {
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "wifi"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "mobile"
+                else -> "unknown"
+            }
+        } catch (e: Exception) {
+            "unknown"
         }
     }
 

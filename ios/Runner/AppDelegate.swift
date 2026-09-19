@@ -1,11 +1,17 @@
 import Flutter
 import UIKit
 import AVFoundation
+import Network
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   // 离线神经 TTS 生成的 WAV 文件播放器（无音频依赖，使用系统 AVAudioPlayer）。
   private var ttsPlayer: AVAudioPlayer?
+
+  // 网络类型观察（自研通道，不引入 connectivity 类插件）：
+  // 仅用于「移动网络必须提示」与「仅 WiFi 下载 → 连上 WiFi 自动开始」。
+  private let networkMonitor = NWPathMonitor()
+  private var networkType = "unknown"
 
   override func application(
     _ application: UIApplication,
@@ -65,6 +71,35 @@ import AVFoundation
           self?.ttsPlayer = nil
           result(nil)
         default:
+          result(FlutterMethodNotImplemented)
+        }
+      }
+    }
+
+    // 网络类型通道：NWPathMonitor 持续观察接口类型（wifi / mobile / none）。
+    // 只读系统状态，不发请求、不采集数据。
+    networkMonitor.pathUpdateHandler = { [weak self] path in
+      if path.status != .satisfied {
+        self?.networkType = "none"
+      } else if path.usesInterfaceType(.wifi) || path.usesInterfaceType(.wiredEthernet) {
+        self?.networkType = "wifi"
+      } else if path.usesInterfaceType(.cellular) {
+        self?.networkType = "mobile"
+      } else {
+        self?.networkType = "unknown"
+      }
+    }
+    networkMonitor.start(queue: DispatchQueue(label: "styleme.network.monitor"))
+
+    if let controller = window?.rootViewController as? FlutterViewController {
+      let networkChannel = FlutterMethodChannel(
+        name: "styleme.network",
+        binaryMessenger: controller.binaryMessenger
+      )
+      networkChannel.setMethodCallHandler { [weak self] (call: FlutterMethodCall, result: @escaping FlutterResult) in
+        if call.method == "currentNetworkType" {
+          result(self?.networkType ?? "unknown")
+        } else {
           result(FlutterMethodNotImplemented)
         }
       }

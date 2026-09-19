@@ -21,10 +21,19 @@
       已文档化 GET：
         1) 商品数据下载（kEcommerceCatalogEndpoint，公开 CDN，仅下载不上传）；
         2) 匿名展示/点击统计上报（kEcommerceReportEndpoint，载荷无 PII/设备标识）。
-      默认端点均为空 —— 未配置前应用零网络。绝不用于上传用户数据，
-      不申请 ACCESS_NETWORK_STATE / CHANGE_WIFI_STATE 等附加权限。
+      默认端点均为空 —— 未配置前应用零网络。绝不用于上传用户数据。
     -->
     <uses-permission android:name="android.permission.INTERNET" />
+
+    <!--
+      网络类型读取（普通权限：安装即授权，无运行时弹窗，不涉及用户数据）：
+      仅用于区分 WiFi 与移动网络，以履行两条产品承诺 ——
+        1) 大模型下载前，移动网络必须弹窗提示，绝不静默走流量；
+        2) 用户选「仅 WiFi 下载」后，连上 WiFi 时自动开始下载。
+      未引入任何 connectivity 类第三方插件（见 test/offline_red_line_test.dart）；
+      该权限本身不产生任何网络请求。
+    -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application
         android:label="StyleMe"
