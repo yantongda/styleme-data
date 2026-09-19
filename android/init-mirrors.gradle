@@ -1,0 +1,42 @@
+// Gradle mirror init script for StyleMe.
+//
+// Problem: repo1.maven.org / repo.maven.apache.org (Maven Central) and
+// plugins.gradle.org are NOT reachable from this network, while
+// maven.aliyun.com / mirrors.cloud.tencent.com are (verified 200). Third-party
+// Flutter plugin modules resolve their buildscript classpath (e.g. AGP 7.3.1
+// pulled by flutter_local_notifications) from those blocked repos, so the whole
+// build fails with "Could not resolve org.ow2.asm:asm-util:9.1".
+//
+// Approach: do NOT add repositories (Gradle 9 defaults to PREFER_SETTINGS and
+// rejects repositories injected from an init script) - instead REWRITE the URL
+// of the blocked repositories in place, at every level (settings
+// pluginManagement, each project's buildscript and dependencies). Google's
+// repository is left untouched because dl.google.com is reachable here.
+//
+// Usage:
+//   gradle -I android/init-mirrors.gradle ...
+//   or copy to <GRADLE_USER_HOME>/init.d/ so every build picks it up
+//   (flutter build apk included).
+//
+// ASCII only on purpose: the JVM default charset on some Windows hosts is GBK
+// and would mangle non-ASCII comments.
+
+def stylemeRewrite = { repo ->
+    if (repo instanceof org.gradle.api.artifacts.repositories.MavenArtifactRepository) {
+        def u = repo.url.toString()
+        if (u.contains('repo1.maven.org') || u.contains('repo.maven.apache.org')) {
+            repo.url = 'https://maven.aliyun.com/repository/public'
+        } else if (u.contains('plugins.gradle.org')) {
+            repo.url = 'https://maven.aliyun.com/repository/gradle-plugin'
+        }
+    }
+}
+
+allprojects { p ->
+    p.buildscript.repositories.configureEach { stylemeRewrite(it) }
+    p.repositories.configureEach { stylemeRewrite(it) }
+}
+
+settingsEvaluated { s ->
+    s.pluginManagement.repositories.configureEach { stylemeRewrite(it) }
+}
