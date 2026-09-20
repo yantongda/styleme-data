@@ -16,6 +16,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { http } from '@kit.NetworkKit';
 import { BusinessError, zlib } from '@kit.BasicServicesKit';
 import { SherpaTtsService } from './SherpaTtsService';
+import { MirrorModelEntry, MirrorProgress, ModelMirrorService } from './ModelMirrorService';
 
 const TAG: string = 'StyleMeModel';
 
@@ -42,18 +43,29 @@ function modelNameFromUrl(url: string): string {
 }
 
 // 流式下载 url 到 destPath（突破 @ohos.net.http 单次 5MB 限制）。
+//
+// **增量落盘**：dataReceive 里直接 writeSync 写入 fd，不在内存累积分片。
+// 旧实现把所有 ArrayBuffer 先收进数组、dataEnd 时再整体拼一份，占内存约为文件大小的
+// 2 倍（110MB 模型 -> 220MB+），低端机必然 OOM；现改为与文件大小无关的常量内存。
 // 成功返回 true；网络/IO 失败返回 false。
 function downloadFile(url: string, destPath: string): Promise<boolean> {
   return new Promise<boolean>((resolve) => {
     const httpRequest = http.createHttp();
-    const chunks: ArrayBuffer[] = [];
-    let total: number = 0;
+    let fd: number = -1;
     let settled: boolean = false;
     const settle = (ok: boolean): void => {
       if (settled) {
         return;
       }
       settled = true;
+      if (fd >= 0) {
+        try {
+          fileIo.closeSync(fd);
+        } catch (_) {
+          // ignore
+        }
+        fd = -1;
+      }
       try {
         httpRequest.destroy();
       } catch (_) {
@@ -62,34 +74,32 @@ function downloadFile(url: string, destPath: string): Promise<boolean> {
       resolve(ok);
     };
 
+    try {
+      fd = fileIo.openSync(
+        destPath,
+        fileIo.OpenMode.CREATE | fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.TRUNC
+      );
+    } catch (err) {
+      const e = err as BusinessError;
+      hilog.error(0x0000, TAG, 'open dest failed %{public}d %{public}s', e.code, e.message);
+      settle(false);
+      return;
+    }
+
     httpRequest.on('dataReceive', (data: ArrayBuffer) => {
-      chunks.push(data);
-      total += data.byteLength;
-    });
-    httpRequest.on('dataEnd', () => {
+      if (fd < 0) {
+        return;
+      }
       try {
-        const buf: ArrayBuffer = new ArrayBuffer(total);
-        const view: Uint8Array = new Uint8Array(buf);
-        let offset: number = 0;
-        for (const c of chunks) {
-          view.set(new Uint8Array(c), offset);
-          offset += c.byteLength;
-        }
-        const file = fileIo.openSync(
-          destPath,
-          fileIo.OpenMode.CREATE | fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.TRUNC
-        );
-        try {
-          fileIo.writeSync(file.fd, buf);
-        } finally {
-          fileIo.closeSync(file);
-        }
-        settle(true);
+        fileIo.writeSync(fd, data);
       } catch (err) {
         const e = err as BusinessError;
         hilog.error(0x0000, TAG, 'download write failed %{public}d %{public}s', e.code, e.message);
         settle(false);
       }
+    });
+    httpRequest.on('dataEnd', () => {
+      settle(true);
     });
 
     httpRequest.requestInStream(url, {
@@ -98,7 +108,8 @@ function downloadFile(url: string, destPath: string): Promise<boolean> {
       readTimeout: 600000,
       usingCache: false
     }).then((code: number) => {
-      if (code !== http.ResponseCode.OK) {
+      if (code !== http.ResponseCode.OK
+        && code !== http.ResponseCode.PARTIAL_CONTENT) {
         hilog.error(0x0000, TAG, 'download http code %{public}d', code);
         settle(false);
       }
@@ -172,26 +183,11 @@ export class ModelService {
     return SherpaTtsService.loadModel(dir);
   }
 
-  // 下载 TTS 模型（零网络红线：仅当 url 非空才发起请求；默认不下载）。
-  // 流程：非空 url -> 流式下载 .zip 到 filesDir/models/tts/_dl/<ts>.zip
-  //      -> @ohos.zlib.decompressFile 解压到临时目录
-  //      -> 定位含 model.onnx 的目录 -> 落到 filesDir/models/tts/<name>/
-  //      -> 尝试加载（原生未注入时仅落盘，不报错）
-  // 约束：模型包必须是 .zip（@ohos.zlib 仅支持 zip；tar.bz2 需额外 tar 解析器）。
-  // 返回 true 表示下载+解压成功（模型已落盘）；false 表示未下载或失败。
-  static async downloadTtsModel(url: string, ctx: Context): Promise<boolean> {
-    if (url.length === 0) {
-      return false;
-    }
-    const baseDir: string = ctx.filesDir + '/models/tts';
-    try {
-      fileIo.mkdirSync(baseDir, true);
-    } catch (_) {
-      // 已存在则忽略。
-    }
-    const name: string = modelNameFromUrl(url);
+  // 解压 zip 并把模型目录落到 baseDir/<name>（两条下载路径共用）。
+  // 流程：@ohos.zlib.decompressFile -> 定位含 model.onnx 的目录 -> renameSync -> 清理临时文件。
+  // 约束：@ohos.zlib 仅支持 .zip（tar/tar.bz2 不支持）。
+  static async installZip(zipPath: string, baseDir: string, name: string): Promise<boolean> {
     const ts: number = Date.now();
-    const zipPath: string = baseDir + '/_dl_' + ts + '.zip';
     const extractDir: string = baseDir + '/_extract_' + ts;
     try {
       fileIo.mkdirSync(extractDir, true);
@@ -200,15 +196,6 @@ export class ModelService {
       hilog.error(0x0000, TAG, 'mkdir extract failed %{public}d %{public}s', e.code, e.message);
       return false;
     }
-
-    // 1) 流式下载。
-    const downloaded: boolean = await downloadFile(url, zipPath);
-    if (!downloaded || !fileExists(zipPath)) {
-      ModelService.cleanup(zipPath, extractDir);
-      return false;
-    }
-
-    // 2) 解压（@ohos.zlib 仅支持 .zip）。
     const okUnzip: boolean = await new Promise<boolean>((resolve) => {
       const options: zlib.Options = {};
       zlib.decompressFile(zipPath, extractDir, options)
@@ -224,8 +211,6 @@ export class ModelService {
       ModelService.cleanup(zipPath, extractDir);
       return false;
     }
-
-    // 3) 定位模型目录并落到最终位置。
     const modelDir: string | null = resolveModelDir(extractDir);
     if (modelDir === null) {
       hilog.error(0x0000, TAG, 'no model.onnx found in zip');
@@ -249,27 +234,114 @@ export class ModelService {
       ModelService.cleanup(zipPath, extractDir);
       return false;
     }
-
-    // 4) 清理压缩包与临时解压目录（模型已移动到 targetDir）。
     try {
       if (modelDir !== extractDir) {
         fileIo.rmdirSync(extractDir, true);
       }
     } catch (_) {
-      // 忽略清理失败。
+      // 忽略清理失败
     }
-    try {
-      fileIo.unlinkSync(zipPath);
-    } catch (_) {
-      // 忽略。
-    }
+    ModelService.safeUnlink(zipPath);
+    return true;
+  }
 
-    // 5) 尝试加载（原生未注入时仅落盘，不报错）。
-    const loaded: boolean = SherpaTtsService.loadModel(targetDir);
+  // 下载 TTS 模型（零网络红线：仅当 url 非空才发起请求；默认不下载）。
+  // 手动 URL 路径：流式下载 .zip 到 filesDir/models/tts/_dl_<ts>.zip -> installZip。
+  // 返回 true 表示下载+解压成功（模型已落盘）；false 表示未下载或失败。
+  static async downloadTtsModel(url: string, ctx: Context): Promise<boolean> {
+    if (url.length === 0) {
+      return false;
+    }
+    const baseDir: string = ctx.filesDir + '/models/tts';
+    try {
+      fileIo.mkdirSync(baseDir, true);
+    } catch (_) {
+      // 已存在则忽略。
+    }
+    const name: string = modelNameFromUrl(url);
+    const ts: number = Date.now();
+    const zipPath: string = baseDir + '/_dl_' + ts + '.zip';
+
+    const downloaded: boolean = await downloadFile(url, zipPath);
+    if (!downloaded || !fileExists(zipPath)) {
+      ModelService.safeUnlink(zipPath);
+      return false;
+    }
+    const installed: boolean = await ModelService.installZip(zipPath, baseDir, name);
+    if (!installed) {
+      return false;
+    }
+    const loaded: boolean = SherpaTtsService.loadModel(baseDir + '/' + name);
     if (!loaded) {
       hilog.info(0x0000, TAG, 'model on disk but native engine not bundled; load on next start');
     }
     return true;
+  }
+
+  // 从**国内镜像清单**下载 TTS 模型（推荐路径，无需用户手输地址）。
+  // 清单：rawfile/models_manifest.json（zip 分片 + MD5）；缺失时用内置兜底清单。
+  // 流程：分片下载（已完成片跳过）-> 拼接 -> 流式 MD5 校验 -> installZip -> 尝试加载。
+  // 返回 true 表示模型已落盘（原生未注入时仅落盘并记录，下次启动加载）。
+  static async downloadTtsModelFromMirror(
+    ctx: Context,
+    onProgress?: (p: MirrorProgress) => void
+  ): Promise<boolean> {
+    const entry: MirrorModelEntry | null = ModelMirrorService.findEntry(ctx, 'tts');
+    if (entry === null || entry.parts.length === 0) {
+      hilog.error(0x0000, TAG, 'mirror entry for tts not found');
+      return false;
+    }
+    const baseDir: string = ctx.filesDir + '/models/tts';
+    try {
+      fileIo.mkdirSync(baseDir, true);
+    } catch (_) {
+      // 已存在则忽略。
+    }
+    const ts: number = Date.now();
+    const zipPath: string = baseDir + '/_dl_' + ts + '.zip';
+    const merged: string =
+      await ModelMirrorService.downloadParts(entry, baseDir, zipPath, onProgress);
+    if (merged.length === 0) {
+      // 分片可能残留（已完成的片有意保留以便下次续下）：只清合并产物。
+      ModelService.safeUnlink(zipPath + '.merged');
+      ModelService.safeUnlink(zipPath);
+      return false;
+    }
+    const installed: boolean = await ModelService.installZip(zipPath, baseDir, entry.archiveName);
+    if (!installed) {
+      return false;
+    }
+    const loaded: boolean = SherpaTtsService.loadModel(baseDir + '/' + entry.archiveName);
+    if (!loaded) {
+      hilog.info(0x0000, TAG, 'mirror model on disk; native engine load deferred');
+    }
+    return true;
+  }
+
+  // 镜像条目信息（设置页展示：体积 / 是否已在本地）。
+  static mirrorTtsInfo(ctx: Context): string {
+    const entry: MirrorModelEntry | null = ModelMirrorService.findEntry(ctx, 'tts');
+    if (entry === null) {
+      return '镜像清单不可用';
+    }
+    const name: string = entry.archiveName;
+    const dir: string = ctx.filesDir + '/models/tts/' + name;
+    const installed: boolean = fileExists(dir + '/tokens.txt') || fileExists(dir + '/model.onnx');
+    const parts: number = entry.parts.length;
+    const mb: number = Math.round(entry.sizeBytes / 1048576);
+    return installed
+      ? `${name}（已下载 · 约 ${mb}MB）`
+      : `${name}（未下载 · 约 ${mb}MB · ${parts} 片）`;
+  }
+
+  private static safeUnlink(path: string): void {
+    try {
+      if (fileExists(path)) {
+        fileIo.unlinkSync(path);
+      }
+    } catch (_) {
+      // ignore
+    }
   }
 
   private static cleanup(zipPath: string, extractDir: string): void {

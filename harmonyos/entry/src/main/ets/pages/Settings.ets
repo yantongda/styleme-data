@@ -7,6 +7,7 @@ import { StyleMeConstants } from '../common/Constants';
 import { TextInputDialog } from '../common/TextInputDialog';
 import { SherpaTtsService } from '../service/SherpaTtsService';
 import { ModelService } from '../service/ModelService';
+import { MirrorProgress } from '../service/ModelMirrorService';
 
 @Component
 export struct SettingsPage {
@@ -17,6 +18,9 @@ export struct SettingsPage {
   @State ttsModelStatus: string = '未加载';
   @State ttsModels: string[] = [];
   @State selectedTtsModel: string = '';
+  // 国内镜像下载：-1 表示未在下载；0~1 为进度；mirrorStatus 为状态行文案。
+  @State mirrorProgress: number = -1;
+  @State mirrorStatus: string = '';
   @Consume('pathStack') pathStack: NavPathStack;
   private context: common.UIAbilityContext | null = null;
 
@@ -139,6 +143,35 @@ export struct SettingsPage {
     }
   }
 
+  // 从**国内镜像**分片下载 TTS 模型（推荐路径：无需手输地址；Gitee 国内可达）。
+  // 特性：清单驱动（rawfile/models_manifest.json）+ 分片下载（已完成片跳过，
+  // 失败只重下当前片）+ 拼接后流式 MD5 校验；下载完成后落盘并尝试加载。
+  async downloadFromMirror(): Promise<void> {
+    const ctx = this.context;
+    if (ctx === null) {
+      promptAction.showToast({ message: '上下文不可用，无法下载' });
+      return;
+    }
+    this.mirrorStatus = ModelService.mirrorTtsInfo(ctx);
+    this.mirrorProgress = 0;
+    promptAction.showToast({ message: '开始从国内镜像下载（可中断，已完成分片会跳过）' });
+    const ok: boolean = await ModelService.downloadTtsModelFromMirror(
+      ctx, (p: MirrorProgress) => {
+        const frac: number = p.total > 0 ? p.received / p.total : 0;
+        this.mirrorProgress = frac;
+        this.mirrorStatus = `下载中 ${Math.round(frac * 100)}%（分片 ${p.partIndex}/${p.partCount}）`;
+      });
+    this.mirrorProgress = -1;
+    if (ok) {
+      this.mirrorStatus = ModelService.mirrorTtsInfo(ctx);
+      promptAction.showToast({ message: '镜像模型已就绪' });
+      await this.refreshTtsModels();
+    } else {
+      this.mirrorStatus = '下载失败（网络 / 存储 / 校验）；已完成分片已保留，可重试';
+      promptAction.showToast({ message: '镜像下载失败' });
+    }
+  }
+
   // 隐私政策摘要（与 Android 版 docs/privacy_policy.html 一致）
   showPrivacyPolicy(): void {
     AlertDialog.show({
@@ -229,11 +262,30 @@ export struct SettingsPage {
       Row({ space: 10 }) {
         Button('重新加载默认模型').fontSize(12)
           .onClick(() => { this.reloadDefaultTts(); })
-        Button('下载模型').fontSize(12)
+        Button('国内镜像下载').fontSize(12)
+          .enabled(this.mirrorProgress < 0)
+          .onClick(() => { this.downloadFromMirror(); })
+        Button('自定义地址').fontSize(12)
           .onClick(() => { this.downloadTtsModel(); })
       }
       .width('100%')
       .margin({ top: 4 })
+
+      if (this.mirrorProgress >= 0) {
+        Progress({
+          value: Math.round(this.mirrorProgress * 100),
+          total: 100,
+          type: ProgressType.Linear
+        })
+          .width('100%')
+          .margin({ top: 4 })
+      }
+      if (this.mirrorStatus.length > 0) {
+        Text(this.mirrorStatus)
+          .fontSize(11)
+          .fontColor('#6C5CE7')
+          .width('100%')
+      }
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)

@@ -91,7 +91,71 @@ hf-mirror 上有同一模型的**原始文件**（非归档），速度 5–13 M
 归档还含 `espeak-ng-data`（仅供中英混读），本镜像未包含；中文合成不受影响，
 App 侧关键文件校验只要求 `tokens.txt` + `model.onnx`/`vits.onnx`。
 
-## 6. 验证
+## 6. HarmonyOS（OHOS）侧
+
+### 6.1 为什么 OHOS 需要单独的 zip 变体
+
+`@ohos.zlib.decompressFile` **只接受 `.zip`**（`inFile` 扩展名必须是 `.zip`，`outFile` 必须是已存在
+目录；tar / tar.bz2 / gzip 一律不支持）。Flutter 侧用的 `.tar.bz2` 分片在 OHOS 上无法解压，
+因此在同一发行版里**并列发布 zip 变体**（内容相同，仅打包格式不同）：
+
+| 条目 | 文件 | 总字节 | MD5 | 分片 |
+|---|---|---|---|---|
+| TTS（OHOS 用） | `sherpa-onnx-vits-zh-ll-ohos.zip` | 117,134,735 | `9da2a21743634af0fc616d2fa3524d47` | 5 片（26×4 + 7.71MB） |
+
+清单位置：`harmonyos/entry/src/main/resources/rawfile/models_manifest.json`
+（ArkTS 侧 `ModelMirrorService` 读取；rawfile 缺失时用内置兜底清单，仍可下载 TTS）。
+
+> ASR 暂未发布 zip 变体：OHOS 工程目前只有 TTS（`SherpaTtsService`），
+> 待 OHOS 侧接入 ASR 服务时按同样方式补发（`tool/publish_model_mirror.py` 只处理分片上传，
+> zip 打包见本节 §6.4 的步骤）。
+
+### 6.2 ArkTS 实现
+
+| 位置 | 职责 |
+|---|---|
+| `service/ModelMirrorService.ets` | 清单解析（`parseEntries`）、待下分片规划（`planParts`）、分片下载（`downloadParts`）、分片拼接、流式 MD5、十六进制转换 |
+| `service/ModelService.ets` | `installZip`（解压 → 定位含 `model.onnx` 的目录 → rename 落盘，双路径共用）、`downloadTtsModelFromMirror`（镜像路径）、`downloadTtsModel`（手动 URL 路径）、`mirrorTtsInfo`（状态文案） |
+| `pages/Settings.ets` | 「国内镜像下载」按钮 + 线性进度 + 状态行（分片进度与失败原因） |
+
+三条与平台约束对应的实现决定：
+
+1. **增量落盘**：`dataReceive` 里直接 `writeSync` 到 fd，**不在内存累积分片**。
+   旧实现把所有 `ArrayBuffer` 收进数组再整体拼一份，占内存约为文件大小的 2 倍
+   （110MB 模型 → 220MB+），低端机必然 OOM。
+2. **不发 Range**：Gitee 附件 CDN 忽略 Range（带 Range 仍 200 全量），若按「续传」追加会写入
+   重复数据导致分片损坏。因此**未完成分片整片重下**（≤26MB），已完成分片按 `part_sizes`
+   跳过、不再发请求。
+3. **流式 MD5**：`cryptoFramework.createMd('MD5')` 分块 `update`，避免整包读入内存。
+   校验不过则丢弃合并产物，**保留分片**供重试。
+
+### 6.3 验证现状
+
+- ✅ **纯逻辑**：`parseEntries` / `planParts` / `toHex` 已用 Node 逐条跑通（与 ArkTS 同名函数逐行对应），
+  覆盖「已完成分片跳过」「大小不符视为未完成」「坏 JSON 返回空数组」。
+- ✅ **镜像产物**：从 Gitee 真下 5 片 → 拼接 → MD5 == 清单声明 → 解压出 `model.onnx` / `tokens.txt` /
+  `lexicon.txt` / `dict/jieba.dict.utf8`。
+- ⚠️ **ArkTS 代码未经编译**：本环境无 DevEco / hvigor / API 12 SDK（华为站点被封），
+  需用户在 DevEco 或云端流水线验收。
+- ⚠️ **ohosTest 脚手架缺失**：`entry/src/ohosTest/ets/test/` 已有测试文件与 `List.test.ets` 聚合，
+  但 `ohosTest/module.json5` 与根 `build-profile.json5` 的 test 目标未声明 →
+  需在 DevEco 里右键 entry → New → OhosTest 补齐一次，之后 `hvigor test` 即可运行。
+
+### 6.4 重新打包 OHOS zip 变体（需要时）
+
+```bash
+# 1) 从 hf-mirror 取原始文件（见 §5），放到 <dir>/
+# 2) 打包 zip（保持 dict/ 等子目录结构）
+#    python -c "import zipfile,os; ..." 或直接压缩目录
+# 3) 分片 + 上传（脚本会把每片作为发行版附件上传，并打印清单片段）
+python tool/publish_model_mirror.py --token <T> --repo yan-tongda/styleme-models \
+  --tag models-v1 --archive sherpa-onnx-vits-zh-ll-ohos.zip
+# 4) 把打印出的 parts / part_sizes / size_bytes / md5 贴回
+#    harmonyos/entry/src/main/resources/rawfile/models_manifest.json
+#    （并同步更新 ModelMirrorService.ets 里的内置兜底清单）
+```
+
+## 7. 验证
 
 - 本地确定性测试：`test/model_download_http_test.dart`（分片下载/跳过已完成片/暂停保留）。
 - **真实镜像测试**（默认跳过）：

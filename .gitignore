@@ -92,4 +92,4 @@ flutter_tools.snapshot.*
 
 
 # === Local model-mirror staging (archives/parts uploaded to Gitee) ===
-/.models_upload/
+/.models_upload*/

@@ -1,0 +1,32 @@
+{
+  "version": "2026-09-20",
+  "note": "OHOS 侧模型清单：@ohos.zlib 仅支持 .zip（不支持 tar/tar.bz2），因此与 Flutter 侧并列另发 zip 变体；分片原因见 Flutter 侧 docs/model_mirror.md（Gitee 单文件限 100MB，且其附件 CDN 不支持 Range）。",
+  "models": [
+    {
+      "id": "tts",
+      "display_name": "自然语音合成（TTS·离线神经）",
+      "archive_name": "sherpa-onnx-vits-zh-ll",
+      "key_files": [
+        "tokens.txt",
+        "model.onnx"
+      ],
+      "size_bytes": 117134735,
+      "size_mb": 112,
+      "md5": "9da2a21743634af0fc616d2fa3524d47",
+      "parts": [
+        "https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/sherpa-onnx-vits-zh-ll-ohos.zip.001",
+        "https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/sherpa-onnx-vits-zh-ll-ohos.zip.002",
+        "https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/sherpa-onnx-vits-zh-ll-ohos.zip.003",
+        "https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/sherpa-onnx-vits-zh-ll-ohos.zip.004",
+        "https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/sherpa-onnx-vits-zh-ll-ohos.zip.005"
+      ],
+      "part_sizes": [
+        27262976,
+        27262976,
+        27262976,
+        27262976,
+        8082831
+      ]
+    }
+  ]
+}
