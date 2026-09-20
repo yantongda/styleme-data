@@ -1,12 +1,16 @@
 name: Build OHOS HAP
 
 # 在联网的 CI runner 上构建 OHOS HAP（本地沙盒缺 hvigor/ohpm/HarmonyOS SDK 且防火墙阻断华为下载，故放 CI）。
+#
+# 触发方式：仅手动（workflow_dispatch）。
+# 原因：下方 Setup 步骤仍是占位骨架（需补一个真实可达的 commandline-tools 下载地址），
+# 若用 push 触发，每次提交都会产生一个注定失败的红色 job。补齐 SDK 安装步骤后再恢复 push 触发。
+# 候选下载源（需在网页上验证后填入 Setup 步骤）：
+#   - https://developer.huawei.com/consumer/cn/download/（HarmonyOS commandline-tools 官方页）
+#   - https://repo.huaweicloud.com/openharmony/（OpenHarmony 每日/发布镜像）
+#   - https://gitee.com/openharmony/commandline-tools（源码自编译，较慢）
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - 'harmonyos/**'
-      - '.github/workflows/build-ohos-hap.yml'
 
 jobs:
   build:
