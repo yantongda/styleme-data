@@ -991,7 +991,7 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
           ],
         ),
         // 外接摄像头（试衣镜预留接口）：手机形态提示未接入。
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         SizedBox(
           width: double.infinity,
           child: OutlinedButton.icon(
@@ -1000,7 +1000,7 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
             label: const Text('外接摄像头（试衣镜预留）'),
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         SizedBox(
           width: double.infinity,
           child: OutlinedButton.icon(
@@ -1009,10 +1009,10 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
             label: Text('查看标准参考样式（${categoryLabel(_category)}）'),
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         // 标准参考样式内联展示（与引导框并列，便于对照拍摄）。
         Container(
-          padding: const EdgeInsets.all(10),
+          padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: Theme.of(context).colorScheme.surfaceContainerHighest,
             borderRadius: BorderRadius.circular(12),
@@ -1349,7 +1349,7 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
                 ? const Icon(Icons.check, size: 18, color: Colors.white)
                 : null,
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: 4),
           Text(tag, style: theme.textTheme.labelSmall),
         ],
       ),
@@ -1448,7 +1448,7 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
         if (_frequentTags.isNotEmpty) ...<Widget>[
           const SizedBox(height: 8),
           Text('我的常用：', style: theme.textTheme.labelSmall),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           Wrap(
             spacing: 8,
             runSpacing: 8,

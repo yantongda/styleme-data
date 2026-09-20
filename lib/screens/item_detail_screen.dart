@@ -99,7 +99,7 @@ class _DetailBody extends ConsumerWidget {
             Container(
               width: double.infinity,
               color: theme.colorScheme.errorContainer,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               child: Text(
                 '该单品已标记为丢失',
                 style: TextStyle(
@@ -165,7 +165,7 @@ class _DetailBody extends ConsumerWidget {
 
   Widget _tag(ThemeData theme, String text, {IconData? icon}) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: theme.colorScheme.secondaryContainer,
         borderRadius: BorderRadius.circular(8),
@@ -179,10 +179,8 @@ class _DetailBody extends ConsumerWidget {
           ],
           Text(
             text,
-            style: TextStyle(
-              fontSize: 12,
-              color: theme.colorScheme.onSecondaryContainer,
-            ),
+            style: theme.textTheme.bodySmall
+                ?.copyWith(color: theme.colorScheme.onSecondaryContainer),
           ),
         ],
       ),
@@ -192,7 +190,7 @@ class _DetailBody extends ConsumerWidget {
   /// 颜色标签：色板圆点 + 名称。
   Widget _colorTag(ThemeData theme, String name, String hex) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: theme.colorScheme.secondaryContainer,
         borderRadius: BorderRadius.circular(8),
@@ -212,10 +210,8 @@ class _DetailBody extends ConsumerWidget {
           const SizedBox(width: 4),
           Text(
             name,
-            style: TextStyle(
-              fontSize: 12,
-              color: theme.colorScheme.onSecondaryContainer,
-            ),
+            style: theme.textTheme.bodySmall
+                ?.copyWith(color: theme.colorScheme.onSecondaryContainer),
           ),
         ],
       ),
@@ -251,11 +247,11 @@ class _DetailBody extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  const Text(
+                  Text(
                     '当前位置',
-                    style: TextStyle(fontSize: 12, color: Colors.grey),
+                    style: Theme.of(context).textTheme.bodySmall,
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 4),
                   Text(
                     path.isEmpty ? '未设置' : '$path$statusHint',
                     style: const TextStyle(fontWeight: FontWeight.w600),
@@ -485,7 +481,7 @@ class _DetailBody extends ConsumerWidget {
                 const Spacer(),
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
+                    horizontal: 12,
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
@@ -494,8 +490,7 @@ class _DetailBody extends ConsumerWidget {
                   ),
                   child: Text(
                     advice.headline,
-                    style: TextStyle(
-                      fontSize: 12,
+                    style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSecondaryContainer,
                       fontWeight: FontWeight.w600,
                     ),
@@ -503,7 +498,7 @@ class _DetailBody extends ConsumerWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             if (m != null) ...<Widget>[
               if (m.summary.isNotEmpty)
                 Text(
@@ -530,7 +525,7 @@ class _DetailBody extends ConsumerWidget {
                 ),
               ),
             ],
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             for (final (String, IconData, List<String>) g in groups)
               if (g.$3.isNotEmpty)
                 Padding(
@@ -671,7 +666,7 @@ class _DetailBody extends ConsumerWidget {
                   : theme.colorScheme.outline,
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -682,7 +677,7 @@ class _DetailBody extends ConsumerWidget {
                     fontWeight: isLatest ? FontWeight.w600 : null,
                   ),
                 ),
-                const SizedBox(height: 1),
+                const SizedBox(height: 4),
                 Text(
                   h.describe(),
                   style: theme.textTheme.bodySmall?.copyWith(
@@ -710,7 +705,7 @@ class _DetailBody extends ConsumerWidget {
       elevation: 0,
       color: theme.colorScheme.surfaceContainerHighest,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         child: Row(
           children: <Widget>[
             Expanded(child: _countItem(theme, Icons.checkroom, '穿着', item.wearCount, ref)),
@@ -732,7 +727,7 @@ class _DetailBody extends ConsumerWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       children: <Widget>[
         Icon(icon, size: 18, color: theme.colorScheme.primary),
-        const SizedBox(width: 6),
+        const SizedBox(width: 8),
         Text('$label $count 次'),
         IconButton(
           icon: const Icon(Icons.add_circle_outline, size: 20),
