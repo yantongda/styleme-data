@@ -103,6 +103,23 @@ hdc shell aa test -b com.styleme.app -m entry_test \
 
 > CI 只能验证**编译**（含 ohosTest 编译）；hypium 执行仍需真机/模拟器（§2/§3）。
 
+### 6.1 2026-09-20 公开源可达性实测（结论：**无法仅凭公开源激活 CI**）
+
+本机 HTTP HEAD 探测结果（代理 `127.0.0.1:1433` 出口）：
+
+| 候选源 | 结果 | 说明 |
+|---|---|---|
+| `repo.huaweicloud.com/harmonyos/sdk/` | 200 但内容不符 | 目录仅 `SDK_2.1.1.22.rar`(+`.sha256`)，为 **OpenHarmony 2.x 老包**，无 HarmonyOS API 12 commandline-tools |
+| `repo.huaweicloud.com/harmonyos/develop_tools/` | 200 但内容不符 | 仅 bpftool / pahole / `hapsigntoolv2.jar` 等零散工具，无 `sdkmanager` |
+| `repo.huaweicloud.com/openharmony/` | 200（非 OHOS 侧工具链） | 与 HarmonyOS SDK(API 12) 不同产物 |
+| `mirrors.aliyun.com/openharmony/` | **404** | 路径已失效 |
+| `developer.huawei.com/consumer/cn/deveco-studio/` | **403** | 下载页对脚本 UA 拒绝，需在浏览器里人工确认真实下载链接 |
+
+**处置建议（按优先级）**
+
+1. **推荐维持在本地 DevEco + 手动触发**：本沙盒无 DevEco/hvigor/API 12 SDK，且无公开可用工具链源，强行造 CI 收益低、维护成本高；
+2. 若确实要 CI：请在浏览器打开华为开发者下载页，复制**带鉴权/带版本号的真实直链**（通常是 `contentcenter-drcn.digitalcloudapi.cn` 之类域名，且有有效期），贴回 workflow Setup 步骤。注意这类直链常带时效，需在 workflow 注释里写明「过期后重新抓取」。
+
 ## 7. 联调预检结果与已知宽松点（2026-09-20，`tool/check_ohos_manifest.py`）
 
 静态预检 **35 项：0 FAIL / 5 WARN**。两侧清单（OHOS zip 变体 / Flutter tar.bz2）分片和、
@@ -113,7 +130,42 @@ md5 格式、URL 基址（Gitee models-v1）、分片序号连续性、跨侧分
 | # | 项 | 说明 | 处置 |
 |---|---|---|---|
 | 1-3 | 三个可下载语音包 `md5` 为空 | 多源归档 md5 不一致（Gitee 重打包 ≠ GitHub 原文件）的折中：`ModelDownloadService` 仅在 md5 非空时校验（L235/L566），空 = 跳过校验，损坏由解压失败兜底 | 保持；若日后固定单一来源可回填 |
-| 4-5 | `male-magnetic` / `lively-girl` 仅 GitHub 直链、无境内分片 | 大陆网络可达性存疑（**付费包买后可能下不了**） | **真机重点验证**；需境内镜像时用 `tool/publish_model_mirror.py` 现成流程重打包上传（§5 同款分片方案） |
+| 4-5 | `male-magnetic` / `lively-girl` 仅 GitHub 直链、无境内分片 | 大陆网络可达性存疑（**付费包买后可能下不了**） | **真机重点验证**；需境内镜像时用 `tool/publish_model_mirror.py` 现成流程重打包上传（§5 同款分片方案）→ 见 §7.1 |
+
+### 7.1 付费语音包补境内镜像：可行性已确认（数据源层面 ✅，缺 Gitee token）
+
+2026-09-20 对两个付费包的 GitHub 直链做了 HTTP HEAD 实测，**字节数与 `assets/models/manifest.json` 的 `size_bytes` 逐字节一致**：
+
+| 语音包 | manifest `size_bytes` | 实测 `Content-Length` | 结论 |
+|---|---|---|---|
+| `male-magnetic`（`vits-zh-hf-fanchen-wnj.tar.bz2`） | 119,159,130 | **119,159,130** | ✅ 一致 |
+| `lively-girl`（`vits-zh-hf-fanchen-C.tar.bz2`） | 119,326,431 | **119,326,431** | ✅ 一致 |
+
+（对照基准：Gitee models-v1 现有分片 `Content-Length=27,262,976`，CDN 正常。）
+
+即「源归档可完整拉取」这一前置条件成立，剩下的只是把它切片并推到 Gitee。拿到 token 后一键执行：
+
+```bat
+set GITEE_TOKEN=<你的令牌>
+python tool/publish_model_mirror.py ^
+  --token %%GITEE_TOKEN%% --repo yan-tongda/styleme-models --tag models-v1 ^
+  --archive <本地路径>\vits-zh-hf-fanchen-wnj.tar.bz2 ^
+  --archive <本地路径>\vits-zh-hf-fanchen-C.tar.bz2
+```
+
+脚本会自动完成：26MB 分片（Gitee 附件 ≤100MB 且 CDN 忽略 Range → 必须分片）、跳过已存在且大小一致的分片、
+按**数字 release id** 调 `POST /repos/.../releases/{id}/attach_files` 上传、`--delete-stale` 清理旧附件。
+Windows schannel 报 `CRYPT_E_REVOCATION_OFFLINE` 时加 `--ssl-no-revoke`（脚本已内置处理）。
+
+上传完成后需回填两处：
+
+1. `assets/models/manifest.json` 两个包的 `download_parts` / `part_sizes`，并把 `size_bytes` 改为**分片和**（口径见 §7 修复记录）；
+2. `harmonyos/entry/src/main/resources/rawfile/models_manifest.json`（ArkTS 侧字段名是 `parts` 而非 `download_parts`）。
+
+改完跑 `python tool/check_ohos_manifest.py`（应 0 FAIL）+ `flutter test test/voice_pack_test.dart`（应 24/24）。
+
+> **本机无 Gitee token**：`publish_model_mirror.py` 的 `--token` 必填，本机环境变量与配置里均未存令牌，
+> 需用户提供只读以上权限的私人令牌后本步骤方可执行。
 
 ### 本轮修复记录
 
