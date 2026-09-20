@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_test_desc",
+      "value": "StyleMe 测试模块（模型镜像下载 / 离线语音等单元与设备测试）"
+    },
+    {
+      "name": "TestAbility_desc",
+      "value": "StyleMe 测试入口"
+    },
+    {
+      "name": "TestAbility_label",
+      "value": "StyleMe 测试"
+    }
+  ]
+}

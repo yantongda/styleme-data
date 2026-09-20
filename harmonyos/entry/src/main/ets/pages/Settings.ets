@@ -8,6 +8,7 @@ import { TextInputDialog } from '../common/TextInputDialog';
 import { SherpaTtsService } from '../service/SherpaTtsService';
 import { ModelService } from '../service/ModelService';
 import { MirrorProgress } from '../service/ModelMirrorService';
+import { SherpaAsrService } from '../service/SherpaAsrService';
 
 @Component
 export struct SettingsPage {
@@ -21,6 +22,10 @@ export struct SettingsPage {
   // 国内镜像下载：-1 表示未在下载；0~1 为进度；mirrorStatus 为状态行文案。
   @State mirrorProgress: number = -1;
   @State mirrorStatus: string = '';
+  // ASR（语音识别）模型：状态 + 镜像下载进度。
+  @State asrModelStatus: string = '未加载';
+  @State asrProgress: number = -1;
+  @State asrStatus: string = '';
   @Consume('pathStack') pathStack: NavPathStack;
   private context: common.UIAbilityContext | null = null;
 
@@ -172,6 +177,43 @@ export struct SettingsPage {
     }
   }
 
+  // 刷新 ASR 模型状态（默认目录 filesDir/models/asr 下四个关键文件是否齐备）。
+  refreshAsrStatus(): void {
+    const ctx = this.context;
+    if (ctx === null) {
+      return;
+    }
+    this.asrModelStatus = SherpaAsrService.isModelLoaded ? '已加载' : '未加载';
+    this.asrStatus = ModelService.mirrorAsrInfo(ctx);
+  }
+
+  // 从**国内镜像**分片下载 ASR 模型（流式识别用；Gitee 国内可达）。
+  // 下载 → 拼接 → 流式 MD5 → 文件名规范化安装（encoder/decoder/joiner/tokens）→ 尝试加载。
+  // 原生 sherpa_onnx 未注入时仅落盘：实时识别仍走系统 CoreSpeechKit（VoiceService）。
+  async downloadAsrFromMirror(): Promise<void> {
+    const ctx = this.context;
+    if (ctx === null) {
+      promptAction.showToast({ message: '上下文不可用，无法下载' });
+      return;
+    }
+    this.asrProgress = 0;
+    promptAction.showToast({ message: '开始下载语音识别模型（约 69MB，3 片）' });
+    const ok: boolean = await ModelService.downloadAsrModelFromMirror(
+      ctx, (p: MirrorProgress) => {
+        const frac: number = p.total > 0 ? p.received / p.total : 0;
+        this.asrProgress = frac;
+        this.asrStatus = `下载中 ${Math.round(frac * 100)}%（分片 ${p.partIndex}/${p.partCount}）`;
+      });
+    this.asrProgress = -1;
+    if (ok) {
+      promptAction.showToast({ message: '语音识别模型已就绪' });
+    } else {
+      this.asrStatus = '下载失败（网络 / 存储 / 校验）；已完成分片已保留，可重试';
+      promptAction.showToast({ message: '语音识别模型下载失败' });
+    }
+    this.refreshAsrStatus();
+  }
+
   // 隐私政策摘要（与 Android 版 docs/privacy_policy.html 一致）
   showPrivacyPolicy(): void {
     AlertDialog.show({
@@ -294,6 +336,57 @@ export struct SettingsPage {
     .borderRadius(12)
   }
 
+  // 语音识别（ASR）模型管理：镜像下载入口 + 状态 + 分片进度。
+  // 与 TTS 的区别：ASR 目前只提供「国内镜像下载」（无需自定义地址的复杂场景），
+  // 模型就绪后由 SherpaAsrService 接管流式识别，未就绪则 VoiceService 走系统识别。
+  @Builder
+  asrModelSection() {
+    Column({ space: 6 }) {
+      Row() {
+        Text('语音识别模型（离线 ASR）').fontSize(14).fontWeight(FontWeight.Medium)
+          .fontColor('#1A1A2E')
+        Blank()
+        Text(this.asrModelStatus).fontSize(12)
+          .fontColor(this.asrModelStatus === '已加载' ? '#16A34A' : '#9CA3AF')
+      }
+      .width('100%')
+
+      Text('流式 Zipformer 中文识别（约 69MB / 3 片）：下载后本地识别，无需系统语音服务。')
+        .fontSize(11).fontColor('#9CA3AF').width('100%')
+
+      Row({ space: 10 }) {
+        Button('国内镜像下载').fontSize(12)
+          .enabled(this.asrProgress < 0)
+          .onClick(() => { this.downloadAsrFromMirror(); })
+        Button('刷新状态').fontSize(12)
+          .onClick(() => { this.refreshAsrStatus(); })
+      }
+      .width('100%')
+      .margin({ top: 4 })
+
+      if (this.asrProgress >= 0) {
+        Progress({
+          value: Math.round(this.asrProgress * 100),
+          total: 100,
+          type: ProgressType.Linear
+        })
+          .width('100%')
+          .margin({ top: 4 })
+      }
+      if (this.asrStatus.length > 0) {
+        Text(this.asrStatus)
+          .fontSize(11)
+          .fontColor('#6C5CE7')
+          .width('100%')
+      }
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
+    .padding(14)
+    .backgroundColor('#FFFFFF')
+    .borderRadius(12)
+  }
+
   build() {
     Scroll() {
       Column({ space: 16 }) {
@@ -366,6 +459,9 @@ export struct SettingsPage {
 
         // 模型与离线（神经 TTS）
         this.ttsModelSection()
+
+        // 模型与离线（神经 ASR）
+        this.asrModelSection()
 
         // 关于与合规
         Column({ space: 6 }) {

@@ -27,6 +27,30 @@
         27262976,
         8082831
       ]
+    },
+    {
+      "id": "asr",
+      "display_name": "离线语音识别（ASR·流式 Zipformer zh 14M）",
+      "archive_name": "sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23",
+      "key_files": [
+        "tokens.txt",
+        "encoder.onnx",
+        "decoder.onnx",
+        "joiner.onnx"
+      ],
+      "size_bytes": 72116633,
+      "size_mb": 69,
+      "md5": "feaaf846b98231c2fb5a22cf9aa89cee",
+      "parts": [
+        "https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23-ohos.zip.001",
+        "https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23-ohos.zip.002",
+        "https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23-ohos.zip.003"
+      ],
+      "part_sizes": [
+        27262976,
+        27262976,
+        17590681
+      ]
     }
   ]
 }

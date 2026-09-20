@@ -20,6 +20,12 @@
     {
       "name": "default",
       "runtimeOS": "HarmonyOS"
+    },
+    {
+      // ohosTest 目标：供 `hvigor test` / DevEco Run Test 使用。
+      // 测试用例在 src/ohosTest/ets/test/，入口聚合为 List.test.ets。
+      "name": "ohosTest",
+      "runtimeOS": "HarmonyOS"
     }
   ]
 }

@@ -50,18 +50,29 @@ export interface MirrorProgress {
   partCount: number;
 }
 
-// rawfile 读取失败时的兜底清单（保证「清单文件被误删」也能下载 TTS）。
-const FALLBACK_MANIFEST: string = '{"version":"fallback","models":[{' +
-  '"id":"tts","display_name":"TTS","archive_name":"sherpa-onnx-vits-zh-ll",' +
-  '"key_files":["tokens.txt","model.onnx"],"size_bytes":117134735,"size_mb":112,' +
-  '"md5":"9da2a21743634af0fc616d2fa3524d47",' +
-  '"parts":[' +
+// rawfile 读取失败时的兜底清单（保证「清单文件被误删」也能下载 TTS / ASR）。
+const FALLBACK_TTS_PARTS: string = '[' +
   '"https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/sherpa-onnx-vits-zh-ll-ohos.zip.001",' +
   '"https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/sherpa-onnx-vits-zh-ll-ohos.zip.002",' +
   '"https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/sherpa-onnx-vits-zh-ll-ohos.zip.003",' +
   '"https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/sherpa-onnx-vits-zh-ll-ohos.zip.004",' +
-  '"https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/sherpa-onnx-vits-zh-ll-ohos.zip.005"],' +
-  '"part_sizes":[27262976,27262976,27262976,27262976,8082831]}]}';
+  '"https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/sherpa-onnx-vits-zh-ll-ohos.zip.005"]';
+
+const FALLBACK_ASR_PARTS: string = '[' +
+  '"https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23-ohos.zip.001",' +
+  '"https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23-ohos.zip.002",' +
+  '"https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23-ohos.zip.003"]';
+
+const FALLBACK_MANIFEST: string = '{"version":"fallback","models":[' +
+  '{"id":"tts","display_name":"TTS","archive_name":"sherpa-onnx-vits-zh-ll",' +
+  '"key_files":["tokens.txt","model.onnx"],"size_bytes":117134735,"size_mb":112,' +
+  '"md5":"9da2a21743634af0fc616d2fa3524d47","parts":' + FALLBACK_TTS_PARTS + ',' +
+  '"part_sizes":[27262976,27262976,27262976,27262976,8082831]},' +
+  '{"id":"asr","display_name":"ASR","archive_name":"sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23",' +
+  '"key_files":["tokens.txt","encoder.onnx","decoder.onnx","joiner.onnx"],' +
+  '"size_bytes":72116633,"size_mb":69,"md5":"feaaf846b98231c2fb5a22cf9aa89cee",' +
+  '"parts":' + FALLBACK_ASR_PARTS + ',' +
+  '"part_sizes":[27262976,27262976,17590681]}]}';
 
 export class ModelMirrorService {
   private static cache: MirrorModelEntry[] | null = null;
@@ -126,6 +137,45 @@ export class ModelMirrorService {
       s += h.length === 1 ? '0' + h : h;
     }
     return s;
+  }
+
+  // 归档内 ASR 文件名 → 规范名（encoder.onnx / decoder.onnx / joiner.onnx / tokens.txt）。
+  // 返回 '' 表示该文件不参与安装。
+  //
+  // 与 Dart 侧 ModelDownloadService.normalizeAsrFileName 口径一致：**跳过 .int8.onnx**
+  // （优先 float32 版本，兼容性最好），并按关键字匹配 epoch 命名（如
+  // encoder-epoch-99-avg-1.onnx）。这样原生识别器只需固定路径，无需感知上游命名。
+  static canonicalAsrName(fileName: string): string {
+    const slash: number = fileName.lastIndexOf('/');
+    const base: string = (slash >= 0 ? fileName.substring(slash + 1) : fileName).toLowerCase();
+    if (base === 'tokens.txt') {
+      return 'tokens.txt';
+    }
+    if (base.endsWith('.onnx') && base.indexOf('.int8.onnx') < 0) {
+      if (base.indexOf('encoder') >= 0) {
+        return 'encoder.onnx';
+      }
+      if (base.indexOf('decoder') >= 0) {
+        return 'decoder.onnx';
+      }
+      if (base.indexOf('joiner') >= 0) {
+        return 'joiner.onnx';
+      }
+    }
+    return '';
+  }
+
+  // 16-bit 小端 PCM（ArrayBuffer）→ Float32 归一化样本（[-1, 1)）。
+  // 麦克风采集（AudioCapturer, SAMPLE_FORMAT_S16LE）与 sherpa-onnx 的
+  // acceptWaveform 之间的必要转换；纯函数，便于单测。
+  static int16ToFloat32(buffer: ArrayBuffer): Float32Array {
+    const view: DataView = new DataView(buffer);
+    const count: number = Math.floor(buffer.byteLength / 2);
+    const out: Float32Array = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      out[i] = view.getInt16(i * 2, true) / 32768.0;
+    }
+    return out;
   }
 
   private static toStringArray(value: Object): string[] {

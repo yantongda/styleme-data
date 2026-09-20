@@ -102,21 +102,23 @@ App 侧关键文件校验只要求 `tokens.txt` + `model.onnx`/`vits.onnx`。
 | 条目 | 文件 | 总字节 | MD5 | 分片 |
 |---|---|---|---|---|
 | TTS（OHOS 用） | `sherpa-onnx-vits-zh-ll-ohos.zip` | 117,134,735 | `9da2a21743634af0fc616d2fa3524d47` | 5 片（26×4 + 7.71MB） |
+| ASR（OHOS 用） | `sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23-ohos.zip` | 72,116,633 | `feaaf846b98231c2fb5a22cf9aa89cee` | 3 片（26/26/16.78MB） |
 
 清单位置：`harmonyos/entry/src/main/resources/rawfile/models_manifest.json`
 （ArkTS 侧 `ModelMirrorService` 读取；rawfile 缺失时用内置兜底清单，仍可下载 TTS）。
 
-> ASR 暂未发布 zip 变体：OHOS 工程目前只有 TTS（`SherpaTtsService`），
-> 待 OHOS 侧接入 ASR 服务时按同样方式补发（`tool/publish_model_mirror.py` 只处理分片上传，
-> zip 打包见本节 §6.4 的步骤）。
+> 两个变体都在同一发行版里：Flutter 侧用 `.tar.bz2` 分片（`.001/.002/...`），
+> OHOS 侧用 `-ohos.zip` 分片。`tool/publish_model_mirror.py` 负责分片 + 上传。
 
 ### 6.2 ArkTS 实现
 
 | 位置 | 职责 |
 |---|---|
 | `service/ModelMirrorService.ets` | 清单解析（`parseEntries`）、待下分片规划（`planParts`）、分片下载（`downloadParts`）、分片拼接、流式 MD5、十六进制转换 |
-| `service/ModelService.ets` | `installZip`（解压 → 定位含 `model.onnx` 的目录 → rename 落盘，双路径共用）、`downloadTtsModelFromMirror`（镜像路径）、`downloadTtsModel`（手动 URL 路径）、`mirrorTtsInfo`（状态文案） |
-| `pages/Settings.ets` | 「国内镜像下载」按钮 + 线性进度 + 状态行（分片进度与失败原因） |
+| `service/ModelService.ets` | `unzip`（共用）；`installZip`（TTS：解压 → 定位含 `model.onnx` 的目录 → rename 落盘）、`installAsrZip`（ASR：解压 → **文件名规范化** 为 encoder/decoder/joiner/tokens → 四文件齐备才算成功）、`downloadTtsModelFromMirror` / `downloadAsrModelFromMirror`、`mirrorTtsInfo` / `mirrorAsrInfo` |
+| `service/SherpaAsrService.ets` | 流式识别：注入 `OnlineRecognizer`/`OnlineRecognizerConfig`；`buildAsrConfigForDir`（16k/80 维、greedy、端点检测）；`loadModel`（校验四文件）；`startListening`（AudioCapturer 16k 单声道 S16LE → Float32 → acceptWaveform → decode → 增量文本）；`stopListening` / `unload` |
+| `pages/Settings.ets` | TTS 与 ASR 各自一节：「国内镜像下载」按钮 + 线性进度 + 状态行 |
+| `entryability/EntryAbility.ets` | 动态 `import('sherpa_onnx')` 注册 TTS **与** ASR 构造器（ASR 导出名缺失则跳过、继续走系统识别），并启动时尝试自动加载已落盘的模型 |
 
 三条与平台约束对应的实现决定：
 
@@ -128,6 +130,14 @@ App 侧关键文件校验只要求 `tokens.txt` + `model.onnx`/`vits.onnx`。
    跳过、不再发请求。
 3. **流式 MD5**：`cryptoFramework.createMd('MD5')` 分块 `update`，避免整包读入内存。
    校验不过则丢弃合并产物，**保留分片**供重试。
+4. **ASR 安装要改写文件名**：上游归档用训练期命名（`encoder-epoch-99-avg-1.onnx` 等），
+   安装时按 `ModelMirrorService.canonicalAsrName` 统一成 `encoder.onnx` / `decoder.onnx` /
+   `joiner.onnx` / `tokens.txt`（**跳过 `.int8.onnx`，优先 fp32**，与 Dart 侧
+   `normalizeAsrFileName` 同口径），让识别器路径固定、不耦合上游命名。
+5. **麦克风 PCM 转换**：AudioCapturer 用 `SAMPLE_FORMAT_S16LE`，需经
+   `int16ToFloat32`（小端、`/32768`）才能喂给 `acceptWaveform`；该函数是纯函数并有单测。
+6. **优雅回退**：模型未下载 / 原生模块未注入（`OnlineRecognizer` 导出名缺失）/ 麦克风失败时，
+   `startListening` 一律返回 false，调用方继续用系统 CoreSpeechKit（`VoiceService`），行为与现状一致。
 
 ### 6.3 验证现状
 
@@ -135,11 +145,21 @@ App 侧关键文件校验只要求 `tokens.txt` + `model.onnx`/`vits.onnx`。
   覆盖「已完成分片跳过」「大小不符视为未完成」「坏 JSON 返回空数组」。
 - ✅ **镜像产物**：从 Gitee 真下 5 片 → 拼接 → MD5 == 清单声明 → 解压出 `model.onnx` / `tokens.txt` /
   `lexicon.txt` / `dict/jieba.dict.utf8`。
-- ⚠️ **ArkTS 代码未经编译**：本环境无 DevEco / hvigor / API 12 SDK（华为站点被封），
-  需用户在 DevEco 或云端流水线验收。
-- ⚠️ **ohosTest 脚手架缺失**：`entry/src/ohosTest/ets/test/` 已有测试文件与 `List.test.ets` 聚合，
-  但 `ohosTest/module.json5` 与根 `build-profile.json5` 的 test 目标未声明 →
-  需在 DevEco 里右键 entry → New → OhosTest 补齐一次，之后 `hvigor test` 即可运行。
+- ✅ **ASR 同样验证**：Node 跑 `canonicalAsrName` / `int16ToFloat32` 断言全过；从 Gitee 真下 3 片 →
+  拼接 → MD5 与清单一致 → 按规范化规则能从 zip 凑齐 `encoder.onnx`/`decoder.onnx`/
+  `joiner.onnx`/`tokens.txt`（即 `installAsrZip` 会成功）。
+- ✅ **ArkTS 结构校验**：本仓库无 TS 编译器，用自研状态机词法器（跳过注释/字符串/模板）检查
+  `main` + `ohosTest` 共 **35 个 .ets**：括号全部平衡、无未闭合构造。
+- ✅ **ohosTest 脚手架已补齐**：`ohosTest/module.json5`、`testability/TestAbility.ets`、
+  `testability/pages/Index.ets`、`testrunner/OpenHarmonyTestRunner.ets`、
+  `resources/**`，且 `entry/build-profile.json5` 已声明 `ohosTest` 目标；
+  测试用例在 `ets/test/`，聚合入口 `List.test.ets`；依赖 `@ohos/hypium 1.0.19` +
+  `@ohos/hamock 1.0.0`（根 `oh-package.json5`，已在 ohpm 中心仓核实存在）。
+- ⚠️ **ArkTS 代码仍未经过编译/真机运行**：本环境无 DevEco / hvigor / API 12 SDK（华为站点被封）。
+  首次在 DevEco 打开时若向导提示重写 TestRunner，以向导产物为准（结构等价）；
+  `OnlineRecognizer*` 的导出名与 `modelConfig.transducer.*` 字段以实际安装的
+  `sherpa_onnx` 版本（oh-package.json5 pin 1.13.3）声明为准，如有差异只需调整
+  `buildAsrConfigForDir`/注册处各一处。
 
 ### 6.4 重新打包 OHOS zip 变体（需要时）
 
