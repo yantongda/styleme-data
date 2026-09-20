@@ -13,12 +13,32 @@
 | 测试用例 | ✅ 31 个 `it()`：`ModelMirrorService` 20 个、`SherpaTtsService` 11 个（分 2 个 describe） |
 | hypium 依赖 | ✅ `@ohos/hypium 1.0.19`（ohpm 中心仓实存版本） |
 | CI（GitHub Actions `build-ohos-hap.yml`） | ⚠️ SDK 安装步骤为占位骨架，已改为**仅手动触发**（避免 push 每次红叉）；激活方法见 §4 |
+| ArkTS 结构校验复跑（2026-09-20） | ✅ 35 文件全绿（`python tool/check_arkts_structure.py`） |
+| 清单对齐预检（2026-09-20） | ✅ `python tool/check_ohos_manifest.py` **35 检查 0 FAIL / 5 WARN**（WARN 为已知折中与真机验证点，逐条见 §7） |
 
 ## 1. 前置条件
 
 - DevEco Studio 5.x（API 12+，HarmonyOS NEXT）。
 - 真机（推荐，验证模型下载链路需要网络切换）或 Emulator。
 - 工程：`harmonyos/`（bundleName `com.styleme.app`）。
+
+## 1.5 DevEco 首次打开：常见坑位与处理（按发生顺序）
+
+1. **信任并打开工程** → 底部自动 hvigor Sync（= `ohpm install`）。Sync 失败先查两处：
+   - `harmonyos/.ohpmrc` 的 registry 应为 `https://ohpm.openharmony.cn/ohpm/`（华为中心仓）；
+   - 依赖版本：根 `oh-package.json5` 的 `@ohos/hypium 1.0.19` + `@ohos/hamock 1.0.0`；
+     `entry/oh-package.json5` 的 `sherpa_onnx 1.13.3`（**1.13.8 在 ohpm 不存在**，写了必失败）。
+   网络抖动可在终端重跑 `ohpm install --all`；`oh_modules/` 不进 git，新机器需重新拉取。
+2. **hvigor 版本冲突弹窗**（工程锁版本 ≠ IDE 内置）：选「Use recommended hvigor」以 IDE 为准。
+3. **SDK 缺失**：首次启动在 SDK Manager 装 API 12+；默认落位 `%LOCALAPPDATA%\Huawei\Sdk`
+   （`harmonyos/build_hap.bat` 会自动探测该位置，命令行出包无需手配 `DEVECO_SDK_HOME`）。
+4. **签名（真机运行的前置）**：File → Project Structure → Signing Configs → 勾选
+   「Automatically generate signature」，用已登录的华为账号完成自动签名。
+   未签名 HAP 装不上真机；`build-profile.json5` 的 signingConfigs 生成后命令行出包同样受益。
+5. **「重写 TestRunner」提示**：以 DevEco 向导产物为准；恢复时保持
+   `List.test.ets` 聚合与各 `describe` 名不变（§3 的 `-s class` 过滤依赖这些名字）。
+6. 打开后可直接双击 `harmonyos/build_hap.bat`（或 `check_deveco.bat`）做无 GUI 冒烟：
+   脚本自动定位 hvigorw.js / SDK，产物 `entry/build/default/outputs/default/entry-default-signed.hap`。
 
 ## 2. DevEco GUI 路径（推荐）
 
@@ -82,3 +102,46 @@ hdc shell aa test -b com.styleme.app -m entry_test \
 4. 手动 Run 一次验证，产物为 `styleme-ohos-hap` artifact。
 
 > CI 只能验证**编译**（含 ohosTest 编译）；hypium 执行仍需真机/模拟器（§2/§3）。
+
+## 7. 联调预检结果与已知宽松点（2026-09-20，`tool/check_ohos_manifest.py`）
+
+静态预检 **35 项：0 FAIL / 5 WARN**。两侧清单（OHOS zip 变体 / Flutter tar.bz2）分片和、
+md5 格式、URL 基址（Gitee models-v1）、分片序号连续性、跨侧分片数（tts 5 / asr 3）全部一致。
+
+### 已知宽松点（WARN，均有意为之或待真机验证，非阻塞）
+
+| # | 项 | 说明 | 处置 |
+|---|---|---|---|
+| 1-3 | 三个可下载语音包 `md5` 为空 | 多源归档 md5 不一致（Gitee 重打包 ≠ GitHub 原文件）的折中：`ModelDownloadService` 仅在 md5 非空时校验（L235/L566），空 = 跳过校验，损坏由解压失败兜底 | 保持；若日后固定单一来源可回填 |
+| 4-5 | `male-magnetic` / `lively-girl` 仅 GitHub 直链、无境内分片 | 大陆网络可达性存疑（**付费包买后可能下不了**） | **真机重点验证**；需境内镜像时用 `tool/publish_model_mirror.py` 现成流程重打包上传（§5 同款分片方案） |
+
+### 本轮修复记录
+
+- `builtin-female.size_bytes` 118810709 → **118840292**（对齐「有分片的包 size_bytes = 分片和」口径；
+  旧值是 GitHub 直链文件字节，口径混用）。修后 `voice_pack_test.dart` **24/24 全过**。
+
+## 8. ArkTS ↔ Dart 实现对照（排查「两侧行为不一致」用）
+
+| 能力 | Flutter 侧 | OHOS 侧 | 一致性口径 |
+|---|---|---|---|
+| 清单来源 | `assets/models/manifest.json` | `rawfile/models_manifest.json` + 代码内兜底清单 | OHOS 是 **zip 变体**（md5 9da2a217/f217a928），勿与 tar.bz2 值（e3c2351c/2f038409）混用 |
+| 清单解析 | `model_manifest_service.dart` | `ModelMirrorService.parseEntries` | 字段名：Dart `download_parts`/`part_sizes`；OHOS `parts`/`part_sizes` |
+| 分片下载 | `ModelDownloadService.downloadParts` | `ModelMirrorService.downloadParts` | 已完成分片按 part_sizes 跳过；增量落盘；**不发 Range**（Gitee CDN 忽略） |
+| MD5 | `crypto` 包流式 | `cryptoFramework.createMd('MD5')` | 拼接后归档级校验；`.merged` 先校验后 rename |
+| 解压 | tar.bz2 | `@ohos.zlib.decompressFile`（仅 zip） | 同一发行版两种格式变体并列 |
+| ASR 文件名规范化 | `normalizeAsrFileName` | `ModelMirrorService.canonicalAsrName` | `encoder-epoch-99-avg-1.onnx`→`encoder.onnx`；跳过 `.int8`（优先 fp32） |
+| PCM 归一化 | —（端侧采集即 float） | `int16ToFloat32` | 16-bit / 32768 |
+| TTS 引擎 | `PiperTtsService` | `SherpaTtsService`（`configCtor` 反射注册，f95a1ce 修复） | har 导出以 `oh_modules/.ohpm/sherpa_onnx*` 的 .d.ts 为准（§4） |
+| ASR 回退 | — | `SherpaAsrService` 失败 → 系统 CoreSpeechKit | `loadModel`/`startListening` 返回 false 即回退 |
+
+## 9. 联调结果回填表（DevEco 侧执行后填写）
+
+| # | 验收项 | 预期 | 实际（✅/❌ + 备注） |
+|---|---|---|---|
+| 1 | §4 API 核验：`OnlineRecognizer*` / `OfflineTts` / `zlib` / `requestInStream` / `createMd` | 编译通过（不匹配会在 ohosTest 编译期暴露） |  |
+| 2 | §2 GUI 或 §3 命令行跑 ohosTest | 31 passed / 0 failed |  |
+| 3 | §5 TTS 镜像下载（117MB / 5 分片） | 分片跳过续传 + MD5 过 + 播报可用 |  |
+| 4 | §5 ASR 镜像下载（72MB / 3 分片） | 四文件规范化齐备 + 识别可用 |  |
+| 5 | 断网/杀进程恢复 | 已完成分片不重下 |  |
+| 6 | ASR 模型目录删除 | 回退系统 CoreSpeechKit |  |
+| 7 | 语音包 male/lively GitHub 直链（若真机在国内网络） | 记录可达性结果（预期可能失败） |  |

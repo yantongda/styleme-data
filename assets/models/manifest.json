@@ -141,7 +141,7 @@
         "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-vits-zh-ll.tar.bz2"
       ],
       "archive_type": "tar.bz2",
-      "size_bytes": 118810709,
+      "size_bytes": 118840292,
       "md5": "",
       "download_parts": [
         "https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/sherpa-onnx-vits-zh-ll.tar.bz2.001",
