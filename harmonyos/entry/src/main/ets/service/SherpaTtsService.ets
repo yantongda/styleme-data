@@ -56,6 +56,8 @@ export class SherpaTtsService {
   private static appContext: Context | null = null;
   // 原生构造器（由 registerSherpaOnnx 注入；未注入时神经 TTS 不可用，走系统回退）。
   private static ttsCtor: Object | null = null;
+  // OfflineTtsConfig 构造器（可选注入；未注入时 loadModel 退回鸭子类型纯对象）。
+  private static configCtor: Object | null = null;
 
   // 说话人 id（多音色模型用；中文 VITS / MeloTTS 多为单说话人，默认 0）
   private static sid: number = 0;

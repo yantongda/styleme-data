@@ -38,9 +38,9 @@
         "decoder.onnx",
         "joiner.onnx"
       ],
-      "size_bytes": 72116633,
+      "size_bytes": 72116543,
       "size_mb": 69,
-      "md5": "feaaf846b98231c2fb5a22cf9aa89cee",
+      "md5": "f217a928ec3f208f159457108cef8045",
       "parts": [
         "https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23-ohos.zip.001",
         "https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23-ohos.zip.002",
@@ -49,8 +49,9 @@
       "part_sizes": [
         27262976,
         27262976,
-        17590681
-      ]
+        17590591
+      ],
+      "note": "国内镜像：Gitee 发行版分片（每片 ≤26MB；该附件 CDN 不支持 Range，故按分片重试）。含 fp32（默认加载）与 int8（低内存备用）两套 onnx。上游备份：GitHub Releases。"
     }
   ]
 }
