@@ -49,14 +49,16 @@ CN     : CN=StyleMe, OU=StyleMe, O=StyleMe, L=Beijing, ST=Beijing, C=CN
   开启后改用更美观的 `https://yan-tongda.gitee.io/styleme-models/privacy_policy.html`。
   注意：Pages 无法通过 API 开启（POST/GET 均 405），必须网页手动操作一次。
 
-## 4. 商店素材（待办：依赖真机/模拟器）
+## 4. 商店素材
 
 | 素材 | 规格 | 状态 |
 |---|---|---|
-| 应用图标 | 512×512 PNG（32-bit） | ⚠️ 需要高分辨率源图（当前 `assets/` 内 icon 尺寸不足） |
-| 功能图 Feature graphic | 1024×500 JPG/PNG | ⏳ 未产出 |
-| 手机截图 | ≥2 张（建议 4–8 张，16:9 或 9:16） | ⏳ 用 `tool/build_store_screenshots.py`（6 槽位管线）在模拟器/真机产出后 `--ingest` |
+| 应用图标 | 512×512 PNG（32-bit） | ✅ `store_assets/icon_512.png`（全出血、全不透明；1024 源图同目录） |
+| 功能图 Feature graphic | 1024×500 JPG/PNG | ✅ `store_assets/feature_graphic.png`（中文文案正式版） |
+| 手机截图 | ≥2 张（建议 4–8 张，9:16） | ⚠️ `store_assets/screenshot_1~5.png`（1080×1920 设计稿示意，internal testing 可用；正式轨道前建议真机替换：`tool/build_store_screenshots.py` 6 槽位 + `--ingest`） |
 | 7 英寸平板截图 | 可选 | 暂缓 |
+
+> 素材再生成：`python tool/gen_store_assets.py`（详见 `store_assets/README.md`，含 RGBA 半透明绘制坑位记录）。
 
 ## 5. 商店文案（草稿，可直接粘贴）
 

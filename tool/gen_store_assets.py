@@ -11,7 +11,7 @@
 
 import math
 import os
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "store_assets")
@@ -54,9 +54,7 @@ def vgrad(w, h, top, bottom):
     return img
 
 
-def shadow(draw, box, r, alpha=40):
-    """简单投影：直接在 RGBA 画布上画半透明深色圆角。"""
-    draw.rounded_rectangle(box, radius=r, fill=(60, 40, 50, alpha))
+BORDER = (232, 222, 226)  # 扁平卡描边（半透明阴影在 RGBA 底图上会被实心化成硬色块，弃用）
 
 
 def shirt(draw, cx, top, w=150, color=BLUE):
@@ -149,48 +147,133 @@ def chip(draw, x, y, text, w=200, fill=ROSE_L, tc=ROSE_D, bold=True):
 
 
 def item_card(draw, x, y, w, h, shape, color, name, meta):
-    shadow(draw, [x, y + 8, x + w, y + h + 8], 24)
-    rounded(draw, [x, y, x + w, y + h], 24, fill=CARD)
-    # 图片区
-    rounded(draw, [x + 14, y + 14, x + w - 14, y + h - 78], 18,
+    rounded(draw, [x, y, x + w, y + h], 24, fill=CARD, outline=BORDER, width=2)
+    # 图片区（底部留 88px 给两行文字，避免压卡片边缘）
+    rounded(draw, [x + 14, y + 14, x + w - 14, y + h - 88], 18,
             fill=(244, 238, 240))
     shape(draw, x + (w - 150) / 2 + 75, y + 40)
-    draw.text((x + 14, y + h - 56), name, font=font(28, True), fill=TEXT)
-    draw.text((x + 14, y + h - 26), meta, font=font(24), fill=SUB)
+    draw.text((x + 20, y + h - 68), name, font=font(28, True), fill=TEXT)
+    draw.text((x + 20, y + h - 34), meta, font=font(24), fill=SUB)
 
 
 # ============ 1. 应用图标 ============
 def gen_icon():
+    """1024 源图（全出血方形，符合 Play 规范：不预切圆角、不留透明角）+ 512 输出。
+
+    坑位记录（此前 1024「黑圆」的根因）：
+    1. RGBA 画布上 ImageDraw 默认**直接替换像素**（半透明 fill 不混合）；
+       alpha 混合仅对 RGB 底图 + Draw(img, "RGBA") 生效。半透明像素被查看器
+       合成到黑底显示即成「黑圆」。
+    2. Play 图标不允许半透明像素 → 光斑改用「不透明亮色椭圆 + 大半径高斯模糊」，
+       最终以全不透明 RGBA 保存。
+    """
     S = 1024
-    img = vgrad(S, S, (233, 150, 165), (150, 132, 205))
+    # 对角渐变（粉->紫）：小图逐像素计算，再双线性放大（渐变无细节，无损）
+    g = Image.new("RGB", (256, 256))
+    gp = g.load()
+    c0, c1 = (233, 150, 165), (150, 132, 205)
+    for y in range(256):
+        for x in range(256):
+            t = (x + y) / 510.0
+            gp[x, y] = tuple(int(c0[i] + (c1[i] - c0[i]) * t) for i in range(3))
+    img = g.resize((S, S), Image.BILINEAR)
+    # 柔和光斑：不透明亮色 + 高斯模糊（无 alpha 参与）
+    d = ImageDraw.Draw(img)
+    d.ellipse([90, 60, 520, 490], fill=(246, 196, 204))
+    d.ellipse([650, 620, 1000, 970], fill=(186, 172, 222))
+    img = img.filter(ImageFilter.GaussianBlur(90))
     draw = ImageDraw.Draw(img)
-    # 圆角遮罩
-    mask = Image.new("L", (S, S), 0)
-    md = ImageDraw.Draw(mask)
-    md.rounded_rectangle([0, 0, S, S], radius=190, fill=255)
-    out = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    out.paste(img, (0, 0), mask)
-    draw = ImageDraw.Draw(out)
-    # 柔和光斑
-    draw.ellipse([160, 140, 420, 400], fill=(255, 255, 255, 46))
-    draw.ellipse([700, 700, 900, 900], fill=(255, 255, 255, 34))
-    # 衣架（白色）
-    wcol = (255, 255, 255, 255)
-    cx, cy = S // 2, S // 2
+    # 衣架（白色，居中偏上）
+    wcol = (255, 255, 255)
+    cx, cy = S // 2, 520
     # 挂钩
-    draw.arc([cx - 44, cy - 200, cx + 44, cy - 112], start=180, end=360,
-             fill=wcol, width=34)
-    draw.line([cx, cy - 156, cx, cy - 88], fill=wcol, width=34)
+    draw.arc([cx - 56, cy - 268, cx + 56, cy - 156], start=180, end=360,
+             fill=wcol, width=36)
+    draw.line([cx, cy - 212, cx, cy - 120], fill=wcol, width=36)
     # 双肩 + 横杆
-    draw.line([(cx, cy - 88), (cx - 150, cy + 42)], fill=wcol, width=40,
+    draw.line([(cx, cy - 120), (cx - 250, cy + 80)], fill=wcol, width=44,
               joint="curve")
-    draw.line([(cx, cy - 88), (cx + 150, cy + 42)], fill=wcol, width=40,
+    draw.line([(cx, cy - 120), (cx + 250, cy + 80)], fill=wcol, width=44,
               joint="curve")
-    draw.line([(cx - 150, cy + 42), (cx + 150, cy + 42)], fill=wcol, width=40,
+    draw.line([(cx - 250, cy + 80), (cx + 250, cy + 80)], fill=wcol, width=44,
               joint="curve")
+    # 右下三色卡（衣物卡片意象：黄/粉/蓝堆叠）
+    draw.rounded_rectangle([700, 640, 936, 876], radius=52,
+                           fill=(222, 168, 90))
+    draw.rounded_rectangle([636, 742, 872, 978], radius=52,
+                           fill=(226, 148, 160))
+    draw.rounded_rectangle([786, 754, 1006, 974], radius=52,
+                           fill=(108, 160, 222))
+    out = img.convert("RGBA")  # 全不透明 alpha=255（Play 要求 32-bit PNG）
     out.save(os.path.join(OUT, "icon_1024.png"))
     out.resize((512, 512), Image.LANCZOS).save(os.path.join(OUT, "icon_512.png"))
-    print("icon: 1024 + 512 OK")
+    print("icon: 1024 + 512 OK (full-bleed, opaque)")
+
+
+# ============ 1.5 功能图（1024x500 商店详情页横幅） ============
+def gen_feature_graphic():
+    """正式版功能图：中文文案直接渲染（此前为 dart 版灰条占位）。"""
+    W, H = 1024, 500
+    g = Image.new("RGB", (256, 128))
+    gp = g.load()
+    c0, c1 = (252, 246, 248), (236, 231, 247)
+    for y in range(128):
+        for x in range(256):
+            t = x / 255.0 * 0.65 + y / 127.0 * 0.35
+            gp[x, y] = tuple(int(c0[i] + (c1[i] - c0[i]) * t) for i in range(3))
+    img = g.resize((W, H), Image.BILINEAR).convert("RGBA")
+    draw = ImageDraw.Draw(img, "RGBA")
+    # 装饰大圆（半透明，混合模式开启后为淡色）
+    draw.ellipse([620, -190, 1180, 370], fill=(224, 216, 243, 110))
+    draw.ellipse([-120, 330, 190, 640], fill=(246, 221, 227, 120))
+    draw.ellipse([330, 410, 430, 510], fill=(240, 228, 240, 100))
+    # 手机示意（左）
+    draw.rounded_rectangle([92, 56, 340, 464], radius=40, fill=(45, 42, 66))
+    draw.rounded_rectangle([104, 68, 328, 452], radius=30, fill=(255, 255, 255))
+    # 屏内：2x2 衣物色卡 + 文字条
+    sq = [(118, 92, 210, 184, (233, 116, 139)), (222, 92, 314, 184, (120, 160, 224)),
+          (118, 214, 210, 306, (222, 166, 90)), (222, 214, 314, 306, (120, 190, 150))]
+    for x0, y0, x1, y1, c in sq:
+        draw.rounded_rectangle([x0, y0, x1, y1], radius=16, fill=c)
+        draw.rounded_rectangle([x0, y1 + 12, x1 - 26, y1 + 22], radius=5,
+                               fill=(226, 220, 224))
+    draw.rounded_rectangle([104, 400, 328, 412], radius=6, fill=(238, 232, 236))
+    # 标题区（右上）
+    draw.text((392, 44), "StyleMe 智能衣橱", font=font(48, True), fill=(74, 68, 88))
+    draw.text((394, 110), "AI 穿搭助手 · 全离线运行", font=font(25), fill=(150, 142, 158))
+    # 三个卖点行：圆徽章（图标）+ 主词 + 副词
+    rows = [
+        ((142, 124, 195), "shield", "隐私安全", "数据不出设备 · 无账号 · 无上传"),
+        ((222, 96, 140), "bolt", "离线 AI", "拍照分类 · 智能搭配 · 语音整理"),
+        ((222, 150, 60), "hanger", "智能衣橱", "位置指引 · 洗护提醒 · 试衣镜"),
+    ]
+    y = 176
+    for c, icon, main, sub in rows:
+        draw.ellipse([392, y, 476, y + 84], fill=c)
+        icx, icy = 434, y + 42
+        wc = (255, 255, 255)
+        if icon == "shield":
+            draw.polygon([(icx - 26, icy - 26), (icx + 26, icy - 26),
+                          (icx + 26, icy + 6), (icx, icy + 30),
+                          (icx - 26, icy + 6)], fill=wc)
+            draw.line([(icx - 12, icy - 2), (icx - 3, icy + 8), (icx + 14, icy - 12)],
+                      fill=c, width=7, joint="curve")
+        elif icon == "bolt":
+            draw.polygon([(icx + 6, icy - 28), (icx - 18, icy + 4),
+                          (icx - 2, icy + 4), (icx - 8, icy + 28),
+                          (icx + 18, icy - 6), (icx + 2, icy - 6)], fill=wc)
+        else:  # hanger
+            draw.arc([icx - 16, icy - 30, icx + 16, icy - 2], start=180, end=360,
+                     fill=wc, width=7)
+            draw.line([icx, icy - 16, icx, icy - 6], fill=wc, width=7)
+            draw.line([(icx, icy - 6), (icx - 24, icy + 12)], fill=wc, width=8)
+            draw.line([(icx, icy - 6), (icx + 24, icy + 12)], fill=wc, width=8)
+            draw.line([(icx - 24, icy + 12), (icx + 24, icy + 12)], fill=wc, width=8)
+        draw.text((508, y + 6), main, font=font(34, True), fill=(64, 58, 78))
+        draw.text((508, y + 50), sub, font=font(23), fill=(140, 132, 148))
+        y += 108
+    img.convert("RGB").save(os.path.join(OUT, "feature_graphic.png"))
+    print("feature_graphic OK (1024x500, 文字已渲染)")
 
 
 # ============ 2. 截图通用 ============
@@ -234,30 +317,28 @@ def s1_wardrobe():
         draw.text((x + 28, 282), t, font=f, fill=tc)
         x += w + 20
     draw.text((48, 380), "我的单品", font=font(36, True), fill=TEXT)
-    # 6 张卡片
+    # 4 张卡片（2x2；原 6 张第三行越界出画布）
     cards = [
         (shirt, BLUE, "蓝色条纹衬衫", "衣柜 · 中层"),
         (pants, GREEN, "深色牛仔裤", "衣柜 · 抽屉"),
         (dress, PURPLE, "碎花连衣裙", "衣柜 · 挂区"),
         (coat, ROSE, "米色风衣", "衣柜 · 挂区"),
-        (skirt, GOLD, "百褶半裙", "衣柜 · 抽屉"),
-        (shirt, (222, 168, 178), "粉色卫衣", "临时 · 飘窗"),
     ]
-    cw, ch, gx, gy = 486, 600, 28, 30
+    cw, ch, gx, gy = 486, 610, 28, 40
     for i, (shape, color, name, meta) in enumerate(cards):
         cx = 48 + (i % 2) * (cw + gx)
         cy = 440 + (i // 2) * (ch + gy)
         item_card(draw, cx, cy, cw, ch, shape, color, name, meta)
-    # 悬浮按钮
+    bottom_nav(draw, 0)
+    # 悬浮按钮（画在 nav 之后避免被遮挡；「+」两笔居中）
     fb = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     fd = ImageDraw.Draw(fb)
-    fd.ellipse([852, 1690, 1012, 1850], fill=(217, 106, 124, 255))
-    fd.ellipse([868, 1746, 996, 1794], fill=(255, 255, 255, 255))
-    fd.rounded_rectangle([924, 1698, 940, 1842], radius=10,
+    fd.ellipse([852, 1656, 1012, 1816], fill=(217, 106, 124, 255))
+    fd.rounded_rectangle([896, 1720, 968, 1752], radius=16,
+                         fill=(255, 255, 255, 255))
+    fd.rounded_rectangle([916, 1700, 948, 1772], radius=16,
                          fill=(255, 255, 255, 255))
     img.paste(fb, (0, 0), fb)
-    draw.text((876, 1590), "录入", font=font(28, True), fill=SUB)
-    bottom_nav(draw, 0)
     img.convert("RGB").save(os.path.join(OUT, "screenshot_1_wardrobe_home.png"))
     print("s1 OK")
 
@@ -268,8 +349,8 @@ def s2_outfit():
     app_bar(draw, "组合预览", "AI 智能搭配 · 通勤简约风")
     # 大卡片
     bx, by, bw, bh = 48, 290, 984, 760
-    shadow(draw, [bx, by + 10, bx + bw, by + bh + 10], 32)
-    rounded(draw, [bx, by, bx + bw, by + bh], 32, fill=CARD)
+    rounded(draw, [bx, by, bx + bw, by + bh], 32, fill=CARD, outline=BORDER,
+            width=2)
     rounded(draw, [bx + 24, by + 24, bx + bw - 24, by + 420], 24,
             fill=(244, 238, 240))
     shirt(draw, 380, by + 90)
@@ -290,8 +371,8 @@ def s2_outfit():
     for i, (shape, color) in enumerate([(shirt, PURPLE), (dress, ROSE),
                                         (coat, BLUE)]):
         x = 48 + i * 336
-        shadow(draw, [x, 1164, x + 300, 1544], 24)
-        rounded(draw, [x, 1164, x + 300, 1544], 24, fill=CARD)
+        rounded(draw, [x, 1164, x + 300, 1544], 24, fill=CARD, outline=BORDER,
+                width=2)
         rounded(draw, [x + 14, 1178, x + 286, 1466], 18, fill=(244, 238, 240))
         shape(draw, x + 150, 1210)
         draw.text((x + 14, 1482), f"搭配 {i + 1}", font=font(26, True), fill=TEXT)
@@ -306,8 +387,8 @@ def s3_detail():
     app_bar(draw, "单品详情")
     # 大图卡
     bx, by, bw, bh = 48, 270, 984, 640
-    shadow(draw, [bx, by + 10, bx + bw, by + bh + 10], 32)
-    rounded(draw, [bx, by, bx + bw, by + bh], 32, fill=CARD)
+    rounded(draw, [bx, by, bx + bw, by + bh], 32, fill=CARD, outline=BORDER,
+            width=2)
     rounded(draw, [bx + 24, by + 24, bx + bw - 24, by + bh - 24], 24,
             fill=(244, 238, 240))
     shirt(draw, 540, by + 150, w=200, color=(255, 255, 255))
@@ -344,7 +425,7 @@ def s4_voice():
         hh = int(h * 1.6)
         y = 430 + (160 - hh) // 2
         rounded(draw, [x0 + i * 52, y, x0 + i * 52 + bw, y + hh], 11,
-                fill=(255, 255, 255))
+                fill=(219, 202, 212))  # 淡灰粉：浅底上可见（原纯白不可见）
         if i % 4 == 0:
             rounded(draw, [x0 + i * 52, y, x0 + i * 52 + bw, y + hh], 11,
                     fill=PURPLE)
@@ -426,7 +507,7 @@ def s5_ecommerce():
     dy = ty + 250
     draw.text((48, dy), "数据管理", font=font(32, True), fill=TEXT)
     rows = [("清除商品数据", "已下载 0 件商品"), ("清除统计记录", "未上报事件 0 条"),
-            ("清除商品数据", "再次开启时自动重新下载")]
+            ("恢复默认设置", "品牌与品类偏好回到初始")]
     ry = dy + 60
     for t, s in rows:
         rounded(draw, [48, ry, 1032, ry + 96], 20, fill=CARD)
@@ -440,6 +521,7 @@ def s5_ecommerce():
 
 if __name__ == "__main__":
     gen_icon()
+    gen_feature_graphic()
     s1_wardrobe()
     s2_outfit()
     s3_detail()
