@@ -60,36 +60,62 @@
       "id": "asr",
       "name": "离线语音识别（sherpa-onnx）",
       "description": "端侧中文流式语音转文字（Zipformer 14M），华为鸿蒙可用，零网络。",
-      "size_mb": 71,
+      "size_mb": 70,
       "file_name": "sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23.tar.bz2",
       "download_urls": [
         "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23.tar.bz2"
       ],
-      "md5": "",
+      "md5": "2f03840950c3d1aa859e3b21ade3441b",
       "priority": 2,
       "min_ram_gb": 0,
       "quant": "INT8",
       "use_case": "离线中文语音识别（流式，按住说话）",
       "archive_type": "tar.bz2",
-      "note": "归档仅 GitHub Releases 提供；hf-mirror 无归档（实测 404），备用镜像待补（可自建 CDN 或 ModelScope 托管）。"
+      "note": "国内镜像：Gitee 发行版分片（每片 ≤26MB；该附件 CDN 不支持 Range，故按分片重试）。上游备份：GitHub Releases。",
+      "size_bytes": 73748274,
+      "download_parts": [
+        "https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23.tar.bz2.001",
+        "https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23.tar.bz2.002",
+        "https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23.tar.bz2.003"
+      ],
+      "part_sizes": [
+        27262976,
+        27262976,
+        19222322
+      ]
     },
     {
       "type": "tts",
       "id": "tts",
       "name": "自然语音合成（TTS·离线神经）",
       "description": "端侧中文神经语音合成（VITS，sherpa-onnx），华为鸿蒙可用，零网络。模型未下载时自动回退系统原生合成。",
-      "size_mb": 45,
+      "size_mb": 113,
       "file_name": "sherpa-onnx-vits-zh-ll.tar.bz2",
       "download_urls": [
         "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-vits-zh-ll.tar.bz2"
       ],
-      "md5": "",
+      "md5": "e3c2351c7befe20e2050445bfc94c74f",
       "priority": 2,
       "min_ram_gb": 0,
       "quant": "INT8",
       "use_case": "离线中文自然语音播报",
       "archive_type": "tar.bz2",
-      "note": "归档仅 GitHub Releases 提供；hf-mirror 无归档（实测 404），备用镜像待补（可自建 CDN 或 ModelScope 托管）。"
+      "note": "国内镜像：Gitee 发行版分片（每片 ≤26MB；该附件 CDN 不支持 Range，故按分片重试）。上游备份：GitHub Releases。",
+      "size_bytes": 118840292,
+      "download_parts": [
+        "https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/sherpa-onnx-vits-zh-ll.tar.bz2.001",
+        "https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/sherpa-onnx-vits-zh-ll.tar.bz2.002",
+        "https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/sherpa-onnx-vits-zh-ll.tar.bz2.003",
+        "https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/sherpa-onnx-vits-zh-ll.tar.bz2.004",
+        "https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/sherpa-onnx-vits-zh-ll.tar.bz2.005"
+      ],
+      "part_sizes": [
+        27262976,
+        27262976,
+        27262976,
+        27262976,
+        9788388
+      ]
     }
   ]
 }

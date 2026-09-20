@@ -287,6 +287,7 @@ class ModelDownloadService {
     required int start,
     ProgressCallback? onProgress,
     DownloadCancelToken? cancel,
+    int expectedTotal = -1,
   }) async {
     final HttpClient client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 15);
@@ -307,7 +308,9 @@ class ModelDownloadService {
       final bool append = response.statusCode == 206;
       final int? contentLength = response.contentLength;
       // 200：total = 文件总大小；206：total = 已传 + 剩余。
-      final int total = (append ? start : 0) + (contentLength ?? 0);
+      // Content-Length 缺失时退化为调用方声明的 expectedTotal（分片大小）。
+      int total = (append ? start : 0) + (contentLength ?? 0);
+      if (contentLength == null && expectedTotal > 0) total = expectedTotal;
 
       final FileMode mode = append ? FileMode.append : FileMode.write;
       final IOSink sink = File(destPath).openWrite(mode: mode);
@@ -433,6 +436,158 @@ class ModelDownloadService {
     );
   }
 
+  // ==================== 分片下载（单文件上限 / 无 Range CDN） ====================
+
+  /// 分片下载：按序下载 [ModelInfo.downloadParts] 到 `<destPath>.part<i>`，
+  /// 全部完成后按序拼接为 `<destPath>.part`，校验 MD5 后提升为目标文件。
+  ///
+  /// 设计依据（Gitee 发行版附件实测）：
+  /// - 单文件上限 100MB → 大模型必须拆片；
+  /// - 附件 CDN **不支持 Range**（带 Range 仍返回 200 全量）→ 片内续传不保证
+  ///   生效，于是把重试粒度降到单片（≤30MB），失败只重下当前片；
+  /// - 已完整的分片（按 [ModelInfo.partSizes] 判定）恢复时直接跳过，不再请求；
+  /// - 暂停保留已完成分片与当前片的部分数据；取消则全部清理。
+  Future<ModelDownloadOutcome> downloadParts({
+    required ModelInfo info,
+    required String destPath,
+    ProgressCallback? onProgress,
+    DownloadCancelToken? cancel,
+  }) async {
+    final List<String> urls = info.downloadParts;
+    if (urls.isEmpty) {
+      return downloadModel(
+        info: info,
+        destPath: destPath,
+        onProgress: onProgress,
+        cancel: cancel,
+      );
+    }
+    final String partPath = '$destPath.part';
+    final List<int?> sizes = info.partSizes;
+    final bool sizesKnown = sizes.length == urls.length &&
+        sizes.every((int? s) => s != null && s > 0);
+    int total = 0;
+    if (sizesKnown) {
+      for (final int? s in sizes) {
+        total += s!;
+      }
+    } else if (info.sizeBytes > 0) {
+      total = info.sizeBytes;
+    }
+
+    final List<String> partFiles = <String>[];
+    int completed = 0;
+    for (int i = 0; i < urls.length; i++) {
+      final String pf = '$partPath.$i';
+      partFiles.add(pf);
+      final int? want = i < sizes.length ? sizes[i] : null;
+      int have = await _lengthOf(pf);
+      if (want != null && have > want) {
+        // 残留的超长分片（上次中断时被追加过）：重下该片。
+        await _safeDelete(pf);
+        have = 0;
+      }
+      if (want != null && have == want) {
+        completed += want;
+        debugPrint('[DL] part ${i + 1}/${urls.length} already complete, skip');
+        continue;
+      }
+      debugPrint('[DL] part ${i + 1}/${urls.length} GET start=$have');
+      // 注意：_downloadOne 在用户中断时是**抛 DownloadCancelledException**
+      // （与 downloadModel 一致），这里必须捕获并翻译成「暂停 / 取消」结论，
+      // 否则异常会逃逸到调用方。
+      final bool ok;
+      try {
+        ok = await _downloadOne(
+          url: urls[i],
+          destPath: pf,
+          start: have,
+          expectedTotal: want ?? -1,
+          cancel: cancel,
+          onProgress: (ModelDownloadProgress p) {
+            onProgress?.call(ModelDownloadProgress(
+              received: completed + p.received,
+              total: total > 0 ? total : -1,
+              speedBps: p.speedBps,
+              etaSeconds: p.etaSeconds,
+            ));
+          },
+        );
+      } on DownloadCancelledException {
+        if (cancel?.keepPartial == true) {
+          return ModelDownloadOutcome.failure('下载已暂停（可继续）');
+        }
+        for (final String f in partFiles) {
+          await _safeDelete(f);
+        }
+        await _safeDelete(partPath);
+        return ModelDownloadOutcome.failure('下载已取消');
+      }
+      if (cancel?.isCancelled == true) {
+        if (cancel?.keepPartial == true) {
+          return ModelDownloadOutcome.failure('下载已暂停（可继续）');
+        }
+        for (final String f in partFiles) {
+          await _safeDelete(f);
+        }
+        await _safeDelete(partPath);
+        return ModelDownloadOutcome.failure('下载已取消');
+      }
+      if (!ok) {
+        if (cancel?.keepPartial != true) {
+          for (final String f in partFiles) {
+            await _safeDelete(f);
+          }
+        }
+        return ModelDownloadOutcome.failure(
+          '第 ${i + 1}/${urls.length} 个分片下载失败'
+          '（已完成分片已保留，可直接重试）',
+        );
+      }
+      have = await _lengthOf(pf);
+      completed += have;
+    }
+
+    // 拼接为完整归档文件（流式，避免整体读入内存）。
+    try {
+      final IOSink sink = File(partPath).openWrite();
+      for (final String f in partFiles) {
+        final File src = File(f);
+        if (!await src.exists()) continue;
+        await for (final List<int> chunk in src.openRead()) {
+          sink.add(chunk);
+        }
+      }
+      await sink.close();
+    } catch (e) {
+      return ModelDownloadOutcome.failure('分片拼接失败：$e');
+    }
+
+    if (info.md5.isNotEmpty) {
+      final String actual = await _md5Of(partPath);
+      if (!_equalsIgnoreCase(actual, info.md5)) {
+        await _safeDelete(partPath);
+        return ModelDownloadOutcome.failure('MD5 校验失败（分片可能不完整，可重试）');
+      }
+    }
+    await _promote(partPath, destPath);
+    for (final String f in partFiles) {
+      await _safeDelete(f);
+    }
+    debugPrint('[DL] parts merged -> $destPath (${completed} bytes)');
+    return ModelDownloadOutcome(success: true, path: destPath);
+  }
+
+  /// 文件长度（不存在或读取失败返回 0）。
+  Future<int> _lengthOf(String path) async {
+    try {
+      final File f = File(path);
+      return await f.exists() ? await f.length() : 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
   // ==================== 归档模型下载 + 解压（ASR 多文件模型） ====================
 
   /// 下载并解压归档模型到 [destDir] 目录。
@@ -458,12 +613,21 @@ class ModelDownloadService {
   }) async {
     final String ext = info.archiveType == 'zip' ? 'zip' : 'tar.bz2';
     final String tempPath = '$destDir.tmp.$ext';
-    final ModelDownloadOutcome outcome = await downloadModel(
-      info: info,
-      destPath: tempPath,
-      onProgress: onProgress,
-      cancel: cancel,
-    );
+    // 有分片清单则走分片下载（镜像单文件上限 100MB + CDN 不支持 Range）；
+    // 否则沿用单文件多镜像下载。
+    final ModelDownloadOutcome outcome = info.hasParts
+        ? await downloadParts(
+            info: info,
+            destPath: tempPath,
+            onProgress: onProgress,
+            cancel: cancel,
+          )
+        : await downloadModel(
+            info: info,
+            destPath: tempPath,
+            onProgress: onProgress,
+            cancel: cancel,
+          );
     if (!outcome.success) return false;
 
     try {
@@ -746,9 +910,11 @@ class ModelDownloadService {
     return max + 1;
   }
 
+  /// MD5（**流式**计算：GB 级模型整体读入内存会 OOM，必须分块喂）。
   Future<String> _md5Of(String path) async {
-    final List<int> bytes = await File(path).readAsBytes();
-    return crypto.md5.convert(bytes).toString();
+    final crypto.Digest digest =
+        await crypto.md5.bind(File(path).openRead()).first;
+    return digest.toString();
   }
 
   bool _equalsIgnoreCase(String a, String b) => a.toLowerCase() == b.toLowerCase();

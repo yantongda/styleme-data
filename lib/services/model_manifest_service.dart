@@ -114,6 +114,20 @@ class ModelInfo {
   /// 'tar.bz2' 表示下载后需解压到 `models/<type>/` 目录（ASR 多文件模型）。
   final String archiveType;
 
+  /// 分片下载地址（按顺序拼接为同一个文件）。为空表示单文件下载。
+  ///
+  /// 为什么需要分片：部分镜像（如 Gitee 发行版附件）单文件上限 100MB，且其
+  /// CDN 实测**不支持 Range**（带 Range 仍返回 200 全量），因此把大模型拆成
+  /// 多个 ≤30MB 分片：既绕开单文件上限，又把重试粒度降到单片。
+  final List<String> downloadParts;
+
+  /// 各分片字节数（与 [downloadParts] 等长；未知项为 null）。
+  /// 用于「已完成分片跳过」与总进度计算，避免重复下载。
+  final List<int?> partSizes;
+
+  /// 完整文件字节数（实测值；0 表示未知）。用于进度总长与校验提示。
+  final int sizeBytes;
+
   const ModelInfo({
     required this.type,
     required this.id,
@@ -131,6 +145,9 @@ class ModelInfo {
     this.contextLengthK,
     this.useCase,
     this.archiveType = 'none',
+    this.downloadParts = const <String>[],
+    this.partSizes = const <int?>[],
+    this.sizeBytes = 0,
   });
 
   /// 从 JSON 解析（manifest.json 的单条记录）。
@@ -152,6 +169,25 @@ class ModelInfo {
       }
     } else if (urls is String && urls.isNotEmpty) {
       u.add(urls);
+    }
+    // 分片清单：字符串数组，或 [{url: ...}] 对象数组（两种写法都兼容）。
+    final dynamic rawParts = json['download_parts'];
+    final List<String> parts = <String>[];
+    if (rawParts is List) {
+      for (final dynamic x in rawParts) {
+        if (x is String && x.isNotEmpty) {
+          parts.add(x);
+        } else if (x is Map && x['url'] is String) {
+          parts.add(x['url'] as String);
+        }
+      }
+    }
+    final dynamic rawSizes = json['part_sizes'];
+    final List<int?> sizes = <int?>[];
+    if (rawSizes is List) {
+      for (final dynamic x in rawSizes) {
+        sizes.add((x as num?)?.toInt());
+      }
     }
     final String typeName = (json['model_type'] as String? ??
             json['type'] as String? ??
@@ -186,6 +222,9 @@ class ModelInfo {
               ?.toInt(),
       useCase: json['use_case'] as String?,
       archiveType: (json['archive_type'] as String?) ?? 'none',
+      downloadParts: parts,
+      partSizes: sizes,
+      sizeBytes: (json['size_bytes'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -206,6 +245,9 @@ class ModelInfo {
         if (contextLengthK != null) 'context_length_k': contextLengthK,
         if (useCase != null) 'use_case': useCase,
         if (archiveType != 'none') 'archive_type': archiveType,
+        if (downloadParts.isNotEmpty) 'download_parts': downloadParts,
+        if (partSizes.isNotEmpty) 'part_sizes': partSizes,
+        if (sizeBytes > 0) 'size_bytes': sizeBytes,
         'model_type': type.name,
       };
 
@@ -218,6 +260,9 @@ class ModelInfo {
 
   /// 是否应用内置模型（随 App 分发，无需下载）。
   bool get isBuiltin => builtin;
+
+  /// 是否走分片下载（分片清单非空）。
+  bool get hasParts => downloadParts.isNotEmpty;
 
   /// 预计下载时间（文本）。内置 / 系统原生 / 无大小按「无需下载」处理。
   ///

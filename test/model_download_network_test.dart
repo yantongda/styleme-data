@@ -65,6 +65,35 @@ int sizeBytesFromManifest(String id) {
   }
 }
 
+
+/// 用真实服务跑一次分片下载（返回最后一次进度），并断言 MD5 校验通过。
+Future<ModelDownloadProgress?> _runPartsProbe(ModelInfo info, Directory tmp) async {
+  final String dest = '${tmp.path}/archive';
+  ModelDownloadProgress? last;
+  final Stopwatch sw = Stopwatch()..start();
+  final ModelDownloadOutcome outcome =
+      await ModelDownloadService.instance.downloadParts(
+    info: info,
+    destPath: dest,
+    onProgress: (ModelDownloadProgress p) => last = p,
+  );
+  sw.stop();
+  expect(outcome.success, isTrue, reason: '分片下载应成功：${outcome.error}');
+  final File out = File(dest);
+  expect(out.existsSync(), isTrue);
+  expect(out.lengthSync(), info.sizeBytes, reason: '拼接后大小应等于清单字节数');
+  // 分片临时文件应已清理。
+  for (int i = 0; i < info.downloadParts.length; i++) {
+    expect(File('$dest.part.$i').existsSync(), isFalse, reason: '分片 $i 未清理');
+  }
+  // ignore: avoid_print
+  print('[真实 Gitee] ${info.id}: ${(out.lengthSync() / 1048576).toStringAsFixed(1)}MB '
+      'in ${sw.elapsed.inSeconds}s '
+      '(${((out.lengthSync() / 1048576) / (sw.elapsed.inMilliseconds / 1000)).toStringAsFixed(2)} MB/s) '
+      'md5-ok, parts=${info.downloadParts.length}');
+  return last;
+}
+
 void main() {
   setUpAll(() {
     HttpOverrides.global = null; // flutter_test 默认禁用真实 socket
@@ -187,6 +216,71 @@ void main() {
           '本次续传耗时 ${sw.elapsed.inSeconds}s，'
           '末次速度 ${lastSeen.speedText}，剩余时间字段 ${lastSeen.etaText}');
     }, skip: kNetEnabled ? false : kSkipReason, timeout: const Timeout(Duration(minutes: 10)));
+
+    test('真实 Gitee 分片镜像：ASR 三片下载 + 拼接 + MD5 + 解压可用', () async {
+      final ModelInfo asr = modelFromManifest('asr');
+      expect(asr.hasParts, isTrue, reason: 'ASR 应走 Gitee 分片镜像');
+      final Directory tmp = Directory.systemTemp.createTempSync('styleme_gitee_asr_');
+      addTearDown(() {
+        if (tmp.existsSync()) tmp.deleteSync(recursive: true);
+      });
+
+      final ModelDownloadProgress? last = await _runPartsProbe(asr, tmp);
+      expect(last, isNotNull);
+      expect(last!.received, last.total, reason: '分片总进度应自洽');
+      expect(last.total, asr.sizeBytes, reason: '总长应等于清单登记的 size_bytes');
+
+      // 走 App 真实链路：下载（分片）→ 解压 → 关键文件齐备。
+      final String dir = '${tmp.path}/asr';
+      final bool ok = await ModelDownloadService.instance.downloadAndExtractArchive(
+        info: asr,
+        destDir: dir,
+        asrMode: true,
+      );
+      expect(ok, isTrue, reason: '解压应成功（MD5 已由服务内部校验）');
+      final String real = await ModelDownloadService.resolveModelDir(dir);
+      for (final String f in <String>[
+        'encoder.onnx',
+        'decoder.onnx',
+        'joiner.onnx',
+        'tokens.txt',
+      ]) {
+        final File file = File('$real/$f');
+        expect(file.existsSync(), isTrue, reason: '缺少关键文件 $f');
+        expect(file.lengthSync(), greaterThan(1000), reason: '$f 不应为空');
+      }
+      // ignore: avoid_print
+      print('[真实 Gitee] ASR 解压完成：${Directory(real).listSync().length} 个文件');
+    }, skip: kNetEnabled ? false : kSkipReason, timeout: const Timeout(Duration(minutes: 15)));
+
+    test('真实 Gitee 分片镜像：TTS 五片下载 + 拼接 + MD5 + 解压可用', () async {
+      final ModelInfo tts = modelFromManifest('tts');
+      expect(tts.hasParts, isTrue, reason: 'TTS 应走 Gitee 分片镜像（原档 113MB 超 Gitee 100MB 上限）');
+      final Directory tmp = Directory.systemTemp.createTempSync('styleme_gitee_tts_');
+      addTearDown(() {
+        if (tmp.existsSync()) tmp.deleteSync(recursive: true);
+      });
+
+      final ModelDownloadProgress? last = await _runPartsProbe(tts, tmp);
+      expect(last, isNotNull);
+      expect(last!.received, last.total);
+      expect(last.total, tts.sizeBytes);
+
+      final String dir = '${tmp.path}/tts';
+      final bool ok = await ModelDownloadService.instance.downloadAndExtractArchive(
+        info: tts,
+        destDir: dir,
+        asrMode: false,
+      );
+      expect(ok, isTrue, reason: '解压应成功');
+      final String real = await ModelDownloadService.resolveModelDir(dir);
+      final bool hasModel = File('$real/model.onnx').existsSync() ||
+          File('$real/vits.onnx').existsSync();
+      expect(File('$real/tokens.txt').existsSync(), isTrue, reason: '缺少 tokens.txt');
+      expect(hasModel, isTrue, reason: '缺少模型文件');
+      // ignore: avoid_print
+      print('[真实 Gitee] TTS 解压完成：model=${File('$real/model.onnx').existsSync()}');
+    }, skip: kNetEnabled ? false : kSkipReason, timeout: const Timeout(Duration(minutes: 20)));
 
     test('主镜像 404 → 真实切换到备用镜像并下完', () async {
       final ModelInfo base = modelFromManifest('qwen2.5-0.5b-q4_k_m');

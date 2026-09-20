@@ -53,6 +53,12 @@ void main() {
         if (path == '/bad.bin') {
           // 内容与声明的 MD5 不符：用于验证「校验失败换镜像」。
           body = List<int>.filled(payload.length, 7);
+        } else if (path.startsWith('/part')) {
+          // 分片端点：/part1.bin 与 /part2.bin 各为负载的一半。
+          final int idx =
+              int.parse(path.replaceAll(RegExp(r'[^0-9]'), '')) - 1;
+          const int half = 1 << 19; // 512 KB
+          body = payload.sublist(idx * half, (idx + 1) * half);
         }
 
         final String? range = req.headers.value(HttpHeaders.rangeHeader);
@@ -280,6 +286,114 @@ void main() {
       expect(outcome.error, contains('MD5'));
       expect(File(dest).existsSync(), isFalse);
       expect(File('$dest.part').existsSync(), isFalse);
+    });
+  });
+
+  group('真 HTTP：分片镜像（Gitee 风格：无 Range + 单文件上限）', () {
+    const int half = 1 << 19;
+
+    ModelInfo partsInfo({
+      required List<String> urls,
+      String md5 = '',
+    }) =>
+        ModelInfo.fromJson(<String, dynamic>{
+          'type': 'tts',
+          'id': 'parts',
+          'name': 'parts',
+          'description': 'd',
+          'size_mb': 1,
+          'file_name': 'parts.tar.bz2',
+          'download_urls': <String>[],
+          'download_parts': urls,
+          'part_sizes': <int>[half, half],
+          'size_bytes': payload.length,
+          'md5': md5,
+          'min_ram_gb': 0,
+        });
+
+    test('逐片下载 + 拼接 + MD5 校验 + 清理分片', () async {
+      final Directory tmp = Directory.systemTemp.createTempSync('dl_parts_');
+      addTearDown(() => tmp.deleteSync(recursive: true));
+      final String dest = '${tmp.path}/model.tar.bz2';
+
+      final List<double> fractions = <double>[];
+      final ModelDownloadOutcome outcome =
+          await ModelDownloadService.instance.downloadParts(
+        info: partsInfo(
+          urls: <String>['$base/part1.bin', '$base/part2.bin'],
+          md5: _md5Hex(payload),
+        ),
+        destPath: dest,
+        onProgress: (ModelDownloadProgress p) {
+          fractions.add(p.fraction);
+          expect(p.total, payload.length, reason: '总长应来自分片声明之和');
+        },
+      );
+
+      expect(outcome.success, isTrue);
+      expect(File(dest).readAsBytesSync(), payload, reason: '拼接结果必须与源一致');
+      expect(File('$dest.part').existsSync(), isFalse, reason: '合并后的临时文件应被提升');
+      expect(File('$dest.part.0').existsSync(), isFalse, reason: '分片应被清理');
+      expect(File('$dest.part.1').existsSync(), isFalse);
+      expect(fractions, isNotEmpty);
+      expect(fractions.last, 1.0, reason: '进度应走到 100%');
+      expect(hits['/part1.bin'], 1);
+      expect(hits['/part2.bin'], 1);
+    });
+
+    test('恢复时跳过已完成分片，只重下缺失片', () async {
+      final Directory tmp = Directory.systemTemp.createTempSync('dl_parts_');
+      addTearDown(() => tmp.deleteSync(recursive: true));
+      final String dest = '${tmp.path}/model.tar.bz2';
+
+      // 预置：第 1 片完整（模拟上次已完成），第 2 片只有一半。
+      File('$dest.part.0')
+          .writeAsBytesSync(payload.sublist(0, half));
+      File('$dest.part.1')
+          .writeAsBytesSync(payload.sublist(half, half + (half ~/ 2)));
+
+      rangeRequests.clear();
+      final ModelDownloadOutcome outcome =
+          await ModelDownloadService.instance.downloadParts(
+        info: partsInfo(
+          urls: <String>['$base/part1.bin', '$base/part2.bin'],
+          md5: _md5Hex(payload),
+        ),
+        destPath: dest,
+      );
+
+      expect(outcome.success, isTrue);
+      expect(hits['/part1.bin'], isNull,
+          reason: '已完成的分片不应再发请求（省流量）');
+      expect(hits['/part2.bin'], 1, reason: '只重下缺失的第 2 片');
+      expect(rangeRequests, isNotEmpty, reason: '第 2 片应尝试断点续传');
+      expect(File(dest).readAsBytesSync(), payload);
+    });
+
+    test('分片下载中途暂停：保留已完成片，可续传', () async {
+      final Directory tmp = Directory.systemTemp.createTempSync('dl_parts_');
+      addTearDown(() => tmp.deleteSync(recursive: true));
+      final String dest = '${tmp.path}/model.tar.bz2';
+
+      // 用慢速端点模拟：第 2 片下载中被暂停。
+      final DownloadCancelToken token = DownloadCancelToken();
+      final ModelDownloadOutcome first =
+          await ModelDownloadService.instance.downloadParts(
+        info: partsInfo(
+          urls: <String>['$base/part1.bin', '$base/slow.bin'],
+        ),
+        destPath: dest,
+        cancel: token,
+        onProgress: (ModelDownloadProgress p) {
+          if (p.received > half && !token.isCancelled) token.pause();
+        },
+      );
+
+      expect(first.success, isFalse);
+      expect(first.error, contains('暂停'));
+      expect(File('$dest.part.0').existsSync(), isTrue,
+          reason: '暂停必须保留已完成的第 1 片');
+      expect(File(dest).existsSync(), isFalse);
     });
   });
 

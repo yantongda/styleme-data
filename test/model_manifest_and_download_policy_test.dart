@@ -113,6 +113,39 @@ void main() {
       expect(asr.isSystemNative, isFalse);
     });
 
+    test('asr / tts 走 Gitee 国内镜像分片（单文件限 100MB + CDN 无 Range）', () {
+      final List<ModelInfo> all = parsedManifest();
+      final ModelInfo asr = all.firstWhere((ModelInfo m) => m.type == ModelType.asr);
+      final ModelInfo tts = all.firstWhere((ModelInfo m) => m.type == ModelType.tts);
+
+      expect(asr.hasParts, isTrue, reason: 'ASR 必须走分片镜像');
+      expect(tts.hasParts, isTrue, reason: 'TTS 必须走分片镜像');
+      expect(asr.downloadParts, hasLength(3));
+      expect(tts.downloadParts, hasLength(5));
+      expect(asr.downloadParts.first, contains('gitee.com'));
+      expect(tts.downloadParts.first, contains('gitee.com'));
+
+      // 分片大小必须与总字节数自洽（进度与「已完成片跳过」都依赖它）。
+      int sumOf(List<int?> sizes) =>
+          sizes.fold<int>(0, (int a, int? b) => a + (b ?? 0));
+      expect(sumOf(asr.partSizes), asr.sizeBytes);
+      expect(sumOf(tts.partSizes), tts.sizeBytes);
+      expect(asr.partSizes.length, asr.downloadParts.length);
+      expect(tts.partSizes.length, tts.downloadParts.length);
+
+      // Gitee 单文件上限 100MB：每片必须留有余量。
+      for (final int? s in <int?>[...asr.partSizes, ...tts.partSizes]) {
+        expect(s, isNotNull);
+        expect(s!, lessThan(100 * 1024 * 1024));
+      }
+
+      // 完整性校验：归档较大，必须带 MD5（下载后流式校验）。
+      expect(asr.md5, hasLength(32));
+      expect(tts.md5, hasLength(32));
+      expect(asr.sizeBytes, greaterThan(0));
+      expect(tts.sizeBytes, greaterThan(0));
+    });
+
     test('LLM 体积与实测字节数一致（避免用户看到的数字与实际不符）', () {
       final List<Map<String, dynamic>> entries = manifestEntries();
       for (final Map<String, dynamic> e in entries) {
