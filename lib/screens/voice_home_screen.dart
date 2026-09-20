@@ -1234,10 +1234,10 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
                 fillColor: theme.colorScheme.surfaceContainerHighest,
                 contentPadding: const EdgeInsets.symmetric(
                   horizontal: 14,
-                  vertical: 10,
+                  vertical: 8,
                 ),
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(24),
+                  borderRadius: BorderRadius.circular(12),
                   borderSide: BorderSide.none,
                 ),
               ),
@@ -1331,7 +1331,7 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
             if (target != null) _loadDiscovered(target);
           },
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -1350,7 +1350,7 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
                     const Icon(Icons.chevron_right, size: 18),
                   ],
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 for (final ScannedModelFile m in found)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
@@ -1404,7 +1404,7 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
           borderRadius: BorderRadius.circular(12),
           onTap: () => context.push('/model-management'),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: Row(
               children: <Widget>[
                 Icon(Icons.cloud_download_outlined,
@@ -1470,10 +1470,10 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
         children: <Widget>[
           Icon(Icons.wb_sunny_outlined,
               size: 18, color: theme.colorScheme.primary),
-          const SizedBox(width: 6),
+          const SizedBox(width: 8),
           // 天气（手动录入）：点击可编辑。
           _weatherChip(theme: theme),
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
           // 主标题：日期 + 星期；下方节假日。
           Expanded(
             child: Column(
@@ -1482,10 +1482,8 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
               children: <Widget>[
                 Text(
                   CnHolidays.todayTitle(now),
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 16,
-                  ),
+                  style: theme.textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w600),
                 ),
                 if (holiday.isNotEmpty)
                   Padding(
@@ -1497,7 +1495,7 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
                       ),
                       decoration: BoxDecoration(
                         color: theme.colorScheme.primaryContainer,
-                        borderRadius: BorderRadius.circular(6),
+                        borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
                         holiday,
@@ -1539,7 +1537,7 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              const SizedBox(width: 2),
+              const SizedBox(width: 4),
               Icon(Icons.edit_outlined,
                   size: 14, color: theme.colorScheme.outline),
             ],
@@ -1597,8 +1595,8 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
             const SizedBox(
-              width: 34,
-              height: 34,
+              width: 32,
+              height: 32,
               child: CircularProgressIndicator(strokeWidth: 3),
             ),
             const SizedBox(height: 16),
@@ -1620,8 +1618,8 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
               Icon(Icons.error_outline,
                   size: 56, color: theme.colorScheme.error),
               const SizedBox(height: 12),
-              const Text('搭配失败，请重试', style: TextStyle(fontSize: 16)),
-              const SizedBox(height: 6),
+              Text('搭配失败，请重试', style: theme.textTheme.bodyLarge),
+              const SizedBox(height: 8),
               Text(
                 '对我说「今天穿什么」再试一次',
                 style: theme.textTheme.bodySmall,
@@ -1693,7 +1691,7 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
               '例如：「今天穿什么」「帮我录入衣服」',
               style: theme.textTheme.bodyMedium,
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             Text(
               '「打开衣橱」「整理」「设置」「我的档案」',
               style: theme.textTheme.bodySmall,
@@ -1722,7 +1720,7 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
       onTap: () => ref.read(voiceProvider.notifier).submitText(command),
       borderRadius: BorderRadius.circular(8),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
         child: Text(
           label,
           style: theme.textTheme.bodyMedium?.copyWith(
