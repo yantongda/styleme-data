@@ -309,9 +309,9 @@ class _VoicePackScreenState extends State<VoicePackScreen> {
               ),
             ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               '兑换码本地校验，解锁记录仅保存在本机。',
-              style: TextStyle(fontSize: 12),
+              style: Theme.of(c).textTheme.bodySmall,
             ),
           ],
         ),
@@ -513,9 +513,9 @@ class _PackCard extends StatelessWidget {
     final bool isCurrent = pack.isCurrent;
 
     return Card(
-      margin: const EdgeInsets.symmetric(vertical: 6),
+      margin: const EdgeInsets.symmetric(vertical: 8),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         side: isCurrent
             ? BorderSide(color: theme.colorScheme.primary, width: 2)
             : BorderSide(color: theme.dividerColor),
@@ -531,7 +531,7 @@ class _PackCard extends StatelessWidget {
                   child: Text(
                     pack.name,
                     style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w600,
                       color: isCurrent ? theme.colorScheme.primary : null,
                     ),
                   ),
@@ -540,20 +540,20 @@ class _PackCard extends StatelessWidget {
                   _badge(context, '使用中', theme.colorScheme.primary),
                 if (pack.sponsored)
                   Padding(
-                    padding: const EdgeInsets.only(left: 6),
+                    padding: const EdgeInsets.only(left: 8),
                     child: _badge(
                         context, '赞助 · 免费', theme.colorScheme.tertiary),
                   ),
                 if (pack.isPremium && !pack.sponsored && !pack.unlocked)
                   Padding(
-                    padding: const EdgeInsets.only(left: 6),
+                    padding: const EdgeInsets.only(left: 8),
                     child: _badge(
                         context, '¥${pack.price.toStringAsFixed(1)}',
                         theme.colorScheme.error),
                   ),
                 if (pack.trialDaysLeft > 0)
                   Padding(
-                    padding: const EdgeInsets.only(left: 6),
+                    padding: const EdgeInsets.only(left: 8),
                     child: _badge(
                         context, '试用剩 ${pack.trialDaysLeft} 天',
                         theme.colorScheme.tertiary),
@@ -643,7 +643,7 @@ class _PackCard extends StatelessWidget {
 
   Widget _badge(BuildContext context, String text, Color color) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(8),

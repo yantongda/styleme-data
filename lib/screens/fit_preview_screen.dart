@@ -444,7 +444,7 @@ class _FitPreviewScreenState extends ConsumerState<FitPreviewScreen> {
             size: 16,
             color: theme.colorScheme.primary,
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 8),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -517,7 +517,7 @@ class _FitPreviewScreenState extends ConsumerState<FitPreviewScreen> {
             .map(
               (GarmentFit f) => Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
+                  horizontal: 12,
                   vertical: 4,
                 ),
                 decoration: BoxDecoration(
@@ -658,14 +658,14 @@ class _CompareColumn extends StatelessWidget {
               layers: layers,
             ),
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: 4),
           Text(
             verdict?.label ?? '—',
             style: theme.textTheme.labelMedium?.copyWith(
               color: verdict == null
                   ? theme.colorScheme.outline
                   : Color(verdict!.colorValue),
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ],
