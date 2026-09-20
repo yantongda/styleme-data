@@ -102,7 +102,7 @@ App 侧关键文件校验只要求 `tokens.txt` + `model.onnx`/`vits.onnx`。
 | 条目 | 文件 | 总字节 | MD5 | 分片 |
 |---|---|---|---|---|
 | TTS（OHOS 用） | `sherpa-onnx-vits-zh-ll-ohos.zip` | 117,134,735 | `9da2a21743634af0fc616d2fa3524d47` | 5 片（26×4 + 7.71MB） |
-| ASR（OHOS 用） | `sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23-ohos.zip` | 72,116,633 | `feaaf846b98231c2fb5a22cf9aa89cee` | 3 片（26/26/16.78MB） |
+| ASR（OHOS 用） | `sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23-ohos.zip` | 72,116,543 | `f217a928ec3f208f159457108cef8045` | 3 片（26/26/16.78MB） |
 
 清单位置：`harmonyos/entry/src/main/resources/rawfile/models_manifest.json`
 （ArkTS 侧 `ModelMirrorService` 读取；rawfile 缺失时用内置兜底清单，仍可下载 TTS）。
