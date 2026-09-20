@@ -142,7 +142,7 @@ class _StoragePhotoZonePickerState
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         ClipRRect(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(8),
           child: SizedBox(
             height: 180,
             width: double.infinity,

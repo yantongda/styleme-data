@@ -1817,7 +1817,7 @@ Future<void> _showTextAssetDialog(
         child: SingleChildScrollView(
           child: SelectableText(
             content,
-            style: const TextStyle(fontSize: 12.5, height: 1.6),
+            style: const TextStyle(fontSize: 12, height: 1.6),
           ),
         ),
       ),

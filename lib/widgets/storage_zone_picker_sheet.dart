@@ -187,7 +187,7 @@ class _StorageZonePickerSheetState extends ConsumerState<StorageZonePickerSheet>
 
     return Center(
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(8),
         child: SizedBox(
           width: double.infinity,
           height: double.infinity,

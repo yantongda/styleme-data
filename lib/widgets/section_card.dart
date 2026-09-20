@@ -15,8 +15,9 @@ class SectionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 极简卡片：无阴影（elevation 0），靠表面色差与留白分区。
     return Card(
-      elevation: 1,
+      elevation: 0,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -25,7 +26,7 @@ class SectionCard extends StatelessWidget {
             Text(
               title,
               style: const TextStyle(
-                fontSize: 15,
+                fontSize: 14,
                 fontWeight: FontWeight.w600,
               ),
             ),

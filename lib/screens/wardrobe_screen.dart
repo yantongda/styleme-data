@@ -475,7 +475,10 @@ class _ItemCard extends StatelessWidget {
                           shape: BoxShape.circle,
                           color: selected
                               ? theme.colorScheme.primary
-                              : Colors.white70,
+                              // 主题化半透明底（叠在图片缩略图上，描边兜底可辨）。
+                              : theme.colorScheme.surface.withValues(
+                                  alpha: 0.85,
+                                ),
                           border: Border.all(
                             color: selected
                                 ? theme.colorScheme.primary

@@ -206,7 +206,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     return SectionCard(
       title: '性别与年龄（用于推荐）',
       children: <Widget>[
-        const Text('性别', style: TextStyle(fontSize: 13)),
+        const Text('性别', style: TextStyle(fontSize: 12)),
         const SizedBox(height: 6),
         SegmentedButton<String>(
           segments: const <ButtonSegment<String>>[
@@ -335,7 +335,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           SectionCard(
             title: '肤色与发型',
             children: <Widget>[
-              const Text('肤色基调', style: TextStyle(fontSize: 13)),
+              const Text('肤色基调', style: TextStyle(fontSize: 12)),
               const SizedBox(height: 6),
               SegmentedButton<String>(
                 segments: kSkinToneOptions

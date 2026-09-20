@@ -585,7 +585,7 @@ class _RelayoutScreenState extends ConsumerState<RelayoutScreen> {
         ),
         const SizedBox(height: 8),
         ClipRRect(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(8),
           child: SizedBox(
             height: 220,
             width: double.infinity,
@@ -653,7 +653,7 @@ class _RelayoutScreenState extends ConsumerState<RelayoutScreen> {
         const SizedBox(height: 8),
         if (_photoPath.isNotEmpty)
           ClipRRect(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(8),
             child: SizedBox(
               height: 220,
               width: double.infinity,

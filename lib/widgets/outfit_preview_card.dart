@@ -457,7 +457,7 @@ class _BeautyAdviceList extends StatelessWidget {
           ),
           child: Row(
             children: <Widget>[
-              _swatch(top.entry.hex, size: 34),
+              _swatch(theme, top.entry.hex, size: 34),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -487,7 +487,7 @@ class _BeautyAdviceList extends StatelessWidget {
             padding: const EdgeInsets.only(top: 6),
             child: Row(
               children: <Widget>[
-                _swatch(r.entry.hex, size: 20),
+                _swatch(theme, r.entry.hex, size: 20),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
@@ -513,7 +513,7 @@ class _BeautyAdviceList extends StatelessWidget {
         MakeupKind.eye => Icons.remove_red_eye_outlined,
       };
 
-  Widget _swatch(String hex, {double size = 24}) {
+  Widget _swatch(ThemeData theme, String hex, {double size = 24}) {
     final Color c = _hexToColor(hex);
     return Container(
       width: size,
@@ -521,7 +521,8 @@ class _BeautyAdviceList extends StatelessWidget {
       decoration: BoxDecoration(
         color: c,
         shape: BoxShape.circle,
-        border: Border.all(color: Colors.black26),
+        // 主题化描边（替代硬编码 black26）：仅用于浅色色板的边界辨识。
+        border: Border.all(color: theme.colorScheme.outlineVariant),
       ),
     );
   }
@@ -569,14 +570,15 @@ class _ItemTile extends StatelessWidget {
         ? item.thumbPath
         : (item.imagePath.isNotEmpty ? item.imagePath : null);
 
-    // 阴影容器（外扩 2dp 防裁剪）。
+    // 阴影容器（外扩 2dp 防裁剪）——极简减淡：贴片在渐变背景上
+    // 保留最低分离度，不再叠加明显投影。
     return Container(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(8),
         boxShadow: <BoxShadow>[
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.18),
-            blurRadius: 4,
+            color: Colors.black.withValues(alpha: 0.10),
+            blurRadius: 3,
             offset: const Offset(0, 2),
           ),
         ],

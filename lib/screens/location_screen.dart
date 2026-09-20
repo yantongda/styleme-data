@@ -505,7 +505,7 @@ class _LocationScreenState extends ConsumerState<LocationScreen> {
       color: active
           ? theme.colorScheme.primaryContainer
           : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: ListTile(
         dense: true,
         onTap: () => _activate(index, speak: true),
@@ -604,7 +604,7 @@ class _NumberBadge extends StatelessWidget {
         '$number',
         style: const TextStyle(
           color: Colors.white,
-          fontSize: 10,
+          fontSize: 11,
           fontWeight: FontWeight.bold,
         ),
       ),

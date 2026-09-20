@@ -259,7 +259,7 @@ class _ModelManagementScreenState extends ConsumerState<ModelManagementScreen> {
                     title: Text(m.fileName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 13)),
+                        style: const TextStyle(fontSize: 12)),
                     subtitle: Text(
                       '${m.typeLabel} · ${m.sizeLabel}'
                       '${m.modifiedLabel.isNotEmpty ? ' · ${m.modifiedLabel}' : ''}',
@@ -803,7 +803,7 @@ class _ModelCardState extends ConsumerState<_ModelCard> {
           children: <Widget>[
             Text(
               failure.reason,
-              style: const TextStyle(fontSize: 10, color: Colors.red),
+              style: const TextStyle(fontSize: 11, color: Colors.red),
               textAlign: TextAlign.right,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
@@ -885,7 +885,7 @@ class _ModelCardState extends ConsumerState<_ModelCard> {
               padding: const EdgeInsets.only(top: 2),
               child: Text(
                 '需 ${info.minRamGb.toStringAsFixed(0)}GB RAM',
-                style: const TextStyle(fontSize: 10, color: Colors.red),
+                style: const TextStyle(fontSize: 11, color: Colors.red),
               ),
             ),
         ],

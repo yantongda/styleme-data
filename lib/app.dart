@@ -149,32 +149,70 @@ class StyleMeApp extends StatelessWidget {
   Widget build(BuildContext context) {
     const Color seed = Color(0xFF6D5BD0);
 
+    // 极简风格基座：主色单一（seed 紫）、装饰收敛（无阴影/tint）、
+    // 状态靠主色与字重区分（focus 描边、选中填充），层级靠留白不靠线框。
+    ThemeData baseTheme(Brightness brightness) {
+      final ColorScheme scheme = ColorScheme.fromSeed(
+        seedColor: seed,
+        brightness: brightness,
+      );
+      return ThemeData(
+        useMaterial3: true,
+        colorScheme: scheme,
+        // AppBar：去 tint 变色与阴影，回归纯表面色。
+        appBarTheme: AppBarTheme(
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          surfaceTintColor: Colors.transparent,
+          backgroundColor: scheme.surface,
+          foregroundColor: scheme.onSurface,
+        ),
+        // 卡片：平面色块（无阴影、无 tint），圆角统一 12。
+        cardTheme: CardThemeData(
+          elevation: 0,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+        // 分隔线：中性淡灰细线（仅作信息行分隔，不做装饰）。
+        dividerTheme: DividerThemeData(
+          thickness: 1,
+          color: brightness == Brightness.light
+              ? Colors.black.withValues(alpha: 0.08)
+              : Colors.white.withValues(alpha: 0.12),
+        ),
+        // 输入框：默认极淡边框，聚焦时主色描边（状态清晰可辨）。
+        inputDecorationTheme: InputDecorationTheme(
+          filled: true,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide(color: scheme.outlineVariant),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide(color: scheme.primary, width: 1.5),
+          ),
+        ),
+        // 弹窗：统一 20 圆角、去 tint。
+        dialogTheme: DialogThemeData(
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+        ),
+      );
+    }
+
     return MaterialApp.router(
       title: 'StyleMe',
       debugShowCheckedModeBanner: false,
       // Material 3 主题，浅色 / 深色随系统切换。
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: seed,
-          brightness: Brightness.light,
-        ),
-        inputDecorationTheme: const InputDecorationTheme(
-          filled: true,
-          border: OutlineInputBorder(),
-        ),
-      ),
-      darkTheme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: seed,
-          brightness: Brightness.dark,
-        ),
-        inputDecorationTheme: const InputDecorationTheme(
-          filled: true,
-          border: OutlineInputBorder(),
-        ),
-      ),
+      theme: baseTheme(Brightness.light),
+      darkTheme: baseTheme(Brightness.dark),
       themeMode: ThemeMode.system,
       // 中文优先，兼容英文。
       locale: const Locale('zh', 'CN'),

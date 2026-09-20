@@ -308,7 +308,7 @@ class _FurnitureCard extends ConsumerWidget {
             children: <Widget>[
               // 照片缩略图（无照片显示类型图标）。
               ClipRRect(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(8),
                 child: SizedBox(
                   width: 64,
                   height: 64,

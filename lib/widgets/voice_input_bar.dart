@@ -402,15 +402,7 @@ class _MicButton extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: color,
                   shape: BoxShape.circle,
-                  boxShadow: speaking
-                      ? null
-                      : <BoxShadow>[
-                          BoxShadow(
-                            color: color.withValues(alpha: 0.3),
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
+                  // 极简：去光晕阴影；聆听态由外圈扩散圆环动画表达。
                 ),
                 child: Icon(
                   speaking ? Icons.volume_up : Icons.mic,

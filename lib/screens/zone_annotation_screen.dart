@@ -723,7 +723,7 @@ class _PhotoEditorState extends State<_PhotoEditor> {
                     z.name,
                     style: const TextStyle(
                       color: Colors.white,
-                      fontSize: 10,
+                      fontSize: 11,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
