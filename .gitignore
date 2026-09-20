@@ -90,3 +90,6 @@ flutter_tools.snapshot.*
 /android/app/*.jks
 /android/app/*.keystore
 
+
+# === Local model-mirror staging (archives/parts uploaded to Gitee) ===
+/.models_upload/
