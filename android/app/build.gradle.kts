@@ -34,7 +34,12 @@ android {
         create("release") {
             keyAlias = keystoreProperties["keyAlias"] as String?
             keyPassword = keystoreProperties["keyPassword"] as String?
-            storeFile = keystoreProperties["storeFile"]?.let { file(it) }
+            // storeFile 的约定是**相对 android/ 目录**（key.properties.example 与
+            // docs/build_release_guide.md 2.2 均如此规定），所以必须用
+            // rootProject.file(...) 解析。用 file(...) 会相对 android/app/ 解析，
+            // 得到 android/app/app/upload-key.jks 这种不存在的路径，
+            // 报 "Keystore file ... not found for signing config 'release'"。
+            storeFile = keystoreProperties["storeFile"]?.let { rootProject.file(it) }
             storePassword = keystoreProperties["storePassword"] as String?
         }
     }
