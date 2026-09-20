@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
+import 'package:uuid/uuid.dart';
 
 import 'constants.dart';
 import 'secure_key_storage.dart';
@@ -229,6 +230,9 @@ class DatabaseHelper {
 
     // 17) 洗衣/晾晒批次表（v14：衣橱生命周期管理的批次归集）。
     await _createLaundryBatchTable(db);
+
+    // 18) 语音包购买记录表（v17：语音包商业化的本地解锁依据）。
+    await _createPurchasedVoicePacksTable(db);
   }
 
   /// 建电商推荐三张表（统一开关）。
@@ -625,6 +629,11 @@ class DatabaseHelper {
     if (oldVersion < 16) {
       await _migrateGarmentSkeletonV16(db);
     }
+    // v16 -> v17：语音包商业化——新建 purchased_voice_packs 购买记录表
+    //（CREATE TABLE IF NOT EXISTS 幂等，极简模拟库 / 任意起点升级均安全）。
+    if (oldVersion < 17) {
+      await _createPurchasedVoicePacksTable(db);
+    }
     // 后续版本在此按 oldVersion 分支继续追加迁移（如 ALTER TABLE / 建新表）。
   }
 
@@ -788,6 +797,82 @@ class DatabaseHelper {
         note TEXT NOT NULL DEFAULT ''
       )
     ''');
+  }
+
+  /// 建 purchased_voice_packs 表（v17：语音包购买记录）。
+  ///
+  /// 语义：一条记录 = 一个语音包的有效解锁凭证（**仅存本地沙盒**，不上传）。
+  /// - pack_id 唯一：同一包重复购买 / 恢复购买走 upsert 覆盖；
+  /// - purchase_type：'iap'（应用内购买）/' redeem'（兑换码）；
+  /// - order_id：渠道订单号（模拟网关为本地生成，正式渠道为商店订单）。
+  /// 抽为独立方法供 [_onCreate] 与 [_onUpgrade] 复用（幂等，IF NOT EXISTS）。
+  Future<void> _createPurchasedVoicePacksTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS purchased_voice_packs (
+        id TEXT PRIMARY KEY,
+        pack_id TEXT NOT NULL UNIQUE,
+        purchase_type TEXT NOT NULL DEFAULT 'iap',
+        order_id TEXT NOT NULL DEFAULT '',
+        price REAL NOT NULL DEFAULT 0,
+        purchase_time TEXT NOT NULL
+      )
+    ''');
+  }
+
+  // -------------------- 语音包购买记录（类型化 CRUD） --------------------
+
+  /// 某语音包是否已购买（本地解锁判定）。
+  Future<bool> isVoicePackPurchased(String packId) async {
+    final Database db = await database;
+    final List<Map<String, Object?>> rows = await db.query(
+      'purchased_voice_packs',
+      where: 'pack_id = ?',
+      whereArgs: <Object?>[packId],
+      limit: 1,
+    );
+    return rows.isNotEmpty;
+  }
+
+  /// 写入 / 覆盖某语音包的购买记录（pack_id 唯一，upsert）。
+  Future<void> upsertVoicePackPurchase({
+    required String packId,
+    required String purchaseType,
+    String orderId = '',
+    double price = 0,
+  }) async {
+    final Database db = await database;
+    await db.insert(
+      'purchased_voice_packs',
+      <String, Object?>{
+        'id': const Uuid().v4(),
+        'pack_id': packId,
+        'purchase_type': purchaseType,
+        'order_id': orderId,
+        'price': price,
+        'purchase_time': DateTime.now().toIso8601String(),
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  /// 全部购买记录（按购买时间倒序，最新在前）。
+  Future<List<Map<String, Object?>>> listVoicePackPurchases() async {
+    final Database db = await database;
+    return db.query(
+      'purchased_voice_packs',
+      orderBy: 'purchase_time DESC',
+    );
+  }
+
+  /// 撤销某语音包的购买记录（退款 / 测试清理）。返回是否删除了记录。
+  Future<bool> revokeVoicePackPurchase(String packId) async {
+    final Database db = await database;
+    final int n = await db.delete(
+      'purchased_voice_packs',
+      where: 'pack_id = ?',
+      whereArgs: <Object?>[packId],
+    );
+    return n > 0;
   }
 
   // -------------------- 洗衣批次（类型化 CRUD） --------------------

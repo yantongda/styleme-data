@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 
 import '../core/model_type.dart';
 import 'model_scan_service.dart';
+import 'voice_pack_service.dart';
 
 /// 通过系统「分享 / 打开方式」导入模型文件的桥接服务（零网络、零新依赖）。
 ///
@@ -55,6 +56,14 @@ class SharedModelImportService {
   }
 
   void _importPath(String path) {
+    // 语音包文件优先路由（.onnx / .onnx.json / tokens.txt / lexicon.txt /
+    // *.fst → 自定义语音包导入；可分多次分享补齐一个包）。
+    // 说明：.onnx 原先按扩展名映射为分割模型，但分割后端实际消费 .tflite，
+    // 该路径此前不可用——改投语音包导入是净收益。
+    if (_isVoicePackFile(p.basename(path).toLowerCase())) {
+      _importVoicePackFile(path);
+      return;
+    }
     final String ext = p.extension(path).toLowerCase();
     final ModelType? type = ModelScanService.typeOfExt(ext);
     if (type == null) {
@@ -66,6 +75,28 @@ class SharedModelImportService {
       return;
     }
     _loadModel(path, type);
+  }
+
+  /// 是否语音包成员文件（按文件名判断，.onnx.json 的 extension 是 .json）。
+  static bool _isVoicePackFile(String lowerBasename) {
+    return lowerBasename.endsWith('.onnx') ||
+        lowerBasename.endsWith('.onnx.json') ||
+        lowerBasename == 'tokens.txt' ||
+        lowerBasename == 'lexicon.txt' ||
+        lowerBasename.endsWith('.fst');
+  }
+
+  /// 分享导入语音包成员文件（未识别为成员文件时回退不支持的格式提示）。
+  Future<void> _importVoicePackFile(String path) async {
+    final String? packId =
+        await VoicePackService.instance.receiveSharedFile(path);
+    _controller.add(SharedImportResult(
+      success: packId != null,
+      fileName: p.basename(path),
+      message: packId != null
+          ? (VoicePackService.instance.lastError ?? '已导入语音包文件')
+          : (VoicePackService.instance.lastError ?? '语音包导入失败'),
+    ));
   }
 
   Future<void> _loadModel(String path, ModelType type) async {

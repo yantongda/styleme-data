@@ -71,7 +71,12 @@ const String kDatabaseName = 'styleme.db';
 /// 衣物骨架关键点的序列化结果，含肩/腰/摆/袖口与四角）。该列供试穿预览的
 /// 网格变形（MLS mesh-warp）复用，免去重复提取；缺失时（旧图 / 未标准化）回退
 /// 为整图缩放。增量迁移（ALTER），不丢数据。
-const int kDatabaseVersion = 16;
+///
+/// v17：语音包商业化——新建 `purchased_voice_packs` 表（语音包购买记录：
+/// pack_id 唯一 / purchase_type（iap / redeem）/ order_id / price /
+/// purchase_time）。购买信息仅存本地沙盒，不上传；付费语音包的解锁、
+/// 兑换码兑换结果与恢复购买都以本表为准。增量迁移（新建表），不丢数据。
+const int kDatabaseVersion = 17;
 
 /// 应用版本号（展示用；与 pubspec.yaml `version` 保持同步）。
 ///

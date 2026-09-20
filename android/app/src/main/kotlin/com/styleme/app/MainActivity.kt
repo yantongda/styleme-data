@@ -7,6 +7,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -16,23 +17,43 @@ import java.io.FileOutputStream
 class MainActivity : FlutterActivity() {
     companion object {
         private const val CHANNEL = "com.styleme.app/shared_file"
+        private const val REQ_PICK_VOICE_PACK = 4201
     }
 
     private var methodChannel: MethodChannel? = null
     private var pendingSharedPath: String? = null
     private var ttsPlayer: MediaPlayer? = null
+    private var pickResult: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         methodChannel =
             MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
         methodChannel!!.setMethodCallHandler { call, result ->
-            if (call.method == "getPendingSharedFile") {
-                val path = pendingSharedPath
-                pendingSharedPath = null
-                result.success(path)
-            } else {
-                result.notImplemented()
+            when (call.method) {
+                "getPendingSharedFile" -> {
+                    val path = pendingSharedPath
+                    pendingSharedPath = null
+                    result.success(path)
+                }
+                // 语音包自定义导入：系统文件选择器（SAF，多选，零新依赖）。
+                // 选中文件复制到应用沙盒暂存目录（保留原始文件名），Dart 侧
+                // VoicePackService.importFromStaging 完成校验与落库。
+                "pickVoicePackFiles" -> {
+                    pickResult = result
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "*/*"
+                        putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                    }
+                    try {
+                        startActivityForResult(intent, REQ_PICK_VOICE_PACK)
+                    } catch (e: Exception) {
+                        pickResult = null
+                        result.success(null)
+                    }
+                }
+                else -> result.notImplemented()
             }
         }
         // 冷启动：onCreate 已暂存分享路径，引擎就绪后主动推送一次。
@@ -95,6 +116,19 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        // 应用内购买通道桩（语音包商业化）：**当前未接商店账单**，available 恒为
+        // false，Dart 侧自动回退「兑换码 / 试用」。正式接入点：在此实现
+        // in_app_purchase（Google Play）或 HMS IAP（华为机型无 GMS，优先）的
+        // 商品查询 / 收银台 / 恢复购买，Dart 侧 PurchaseGateway 接口零改动。
+        val iapChannel =
+            MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "styleme.iap")
+        iapChannel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "available" -> result.success(false)
+                else -> result.notImplemented()
+            }
+        }
     }
 
     /**
@@ -139,6 +173,59 @@ class MainActivity : FlutterActivity() {
         }
         ttsPlayer = null
         super.onDestroy()
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_PICK_VOICE_PACK) return
+        val result = pickResult
+        pickResult = null
+        if (result == null) return
+        if (resultCode != RESULT_OK || data == null) {
+            result.success(null) // 用户取消。
+            return
+        }
+        val dir = copyUrisToStaging(data)
+        result.success(dir)
+    }
+
+    /** 把选择器返回的全部文件复制到沙盒暂存目录，保留原始文件名；失败返回 null。 */
+    private fun copyUrisToStaging(data: Intent): String? {
+        val uris = mutableListOf<Uri>()
+        data.clipData?.let { clip ->
+            for (i in 0 until clip.itemCount) clip.getItemAt(i).uri?.let { uris.add(it) }
+        }
+        if (uris.isEmpty()) data.data?.let { uris.add(it) }
+        if (uris.isEmpty()) return null
+        return try {
+            val dir = File(getExternalFilesDir(null), "voicepack_pick_" + System.currentTimeMillis())
+            dir.mkdirs()
+            uris.forEachIndexed { index, uri ->
+                val name = queryDisplayName(uri) ?: "file_$index.bin"
+                val out = File(dir, name)
+                contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(out).use { output -> input.copyTo(output) }
+                }
+            }
+            dir.absolutePath
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** 查询 SAF 文件的原始显示名（供导入命名与扩展名识别）。 */
+    private fun queryDisplayName(uri: Uri): String? {
+        return try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (idx >= 0) cursor.getString(idx) else null
+                    } else null
+                }
+        } catch (e: Exception) {
+            null
+        }
     }
 
     private fun handleIntent(intent: Intent?) {

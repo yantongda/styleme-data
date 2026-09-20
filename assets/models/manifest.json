@@ -117,5 +117,115 @@
         9788388
       ]
     }
+  ],
+  "voice_packs": [
+    {
+      "id": "builtin-female",
+      "name": "默认女声 · 小衣",
+      "description": "随语音模型预置的中文女声（vits-zh-ll），音色清晰自然。已下载语音模型即可直接使用，无需额外下载。",
+      "size_mb": 113,
+      "type": "piper",
+      "sample_text": "你好呀，我是小衣，今天想穿点什么呢？",
+      "recommended": true,
+      "builtin": true,
+      "price": 0,
+      "is_premium": false,
+      "files": [
+        "model.onnx",
+        "tokens.txt",
+        "lexicon.txt",
+        "date.fst",
+        "number.fst"
+      ],
+      "download_urls": [
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-vits-zh-ll.tar.bz2"
+      ],
+      "archive_type": "tar.bz2",
+      "size_bytes": 118810709,
+      "md5": "",
+      "download_parts": [
+        "https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/sherpa-onnx-vits-zh-ll.tar.bz2.001",
+        "https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/sherpa-onnx-vits-zh-ll.tar.bz2.002",
+        "https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/sherpa-onnx-vits-zh-ll.tar.bz2.003",
+        "https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/sherpa-onnx-vits-zh-ll.tar.bz2.004",
+        "https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/sherpa-onnx-vits-zh-ll.tar.bz2.005"
+      ],
+      "part_sizes": [
+        27262976,
+        27262976,
+        27262976,
+        27262976,
+        9788388
+      ]
+    },
+    {
+      "id": "male-magnetic",
+      "name": "磁性男声",
+      "description": "低沉沉稳的中文男声（vits-zh-hf-fanchen-wnj，单说话人），导航式播报质感，下载约 114 MB。",
+      "size_mb": 114,
+      "type": "piper",
+      "sample_text": "今天的搭配已经准备好了，出门记得带上好心情。",
+      "recommended": false,
+      "builtin": false,
+      "price": 6.0,
+      "is_premium": true,
+      "preview_days": 7,
+      "files": [
+        "model.onnx",
+        "tokens.txt",
+        "lexicon.txt",
+        "date.fst",
+        "number.fst"
+      ],
+      "download_urls": [
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-zh-hf-fanchen-wnj.tar.bz2"
+      ],
+      "archive_type": "tar.bz2",
+      "size_bytes": 119159130,
+      "md5": ""
+    },
+    {
+      "id": "lively-girl",
+      "name": "活泼少女",
+      "description": "元气灵动的中文女声（vits-zh-hf-fanchen-C 主播音色），日常播报轻快活泼，下载约 114 MB。",
+      "size_mb": 114,
+      "type": "piper",
+      "sample_text": "出门前记得看一下今天的搭配哦，超合适的！",
+      "recommended": false,
+      "builtin": false,
+      "price": 0,
+      "is_premium": false,
+      "sponsor": "衣间时尚",
+      "files": [
+        "model.onnx",
+        "tokens.txt",
+        "lexicon.txt",
+        "date.fst",
+        "number.fst"
+      ],
+      "download_urls": [
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-zh-hf-fanchen-C.tar.bz2"
+      ],
+      "archive_type": "tar.bz2",
+      "size_bytes": 119326431,
+      "md5": ""
+    },
+    {
+      "id": "system-default",
+      "name": "系统原生音色",
+      "description": "使用手机系统自带的中文合成音色（flutter_tts），零下载、最省电，任何设备始终可用。",
+      "size_mb": 0,
+      "type": "system",
+      "sample_text": "已切换为系统原生音色。",
+      "recommended": false,
+      "builtin": true,
+      "price": 0,
+      "is_premium": false,
+      "files": [],
+      "download_urls": [],
+      "archive_type": "none",
+      "size_bytes": 0,
+      "md5": ""
+    }
   ]
 }

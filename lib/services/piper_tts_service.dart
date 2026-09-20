@@ -1,5 +1,6 @@
 import '../core/device_utils.dart';
 import 'sherpa_tts_service.dart';
+import 'voice_pack_service.dart';
 import 'voice_service.dart';
 
 /// 自然语音合成（TTS）服务 —— 业务代码的**唯一 TTS 入口**。
@@ -32,7 +33,8 @@ class PiperTtsService {
 
   /// 幂等初始化：
   /// 1. 预热系统 TTS 引擎（中文 / 语速 / 音调，首次也会请求麦克风权限）；
-  /// 2. 初始化 sherpa-onnx 绑定并尝试加载沙盒 `models/tts/` 神经模型。
+  /// 2. 初始化 sherpa-onnx 绑定并尝试加载沙盒 `models/tts/` 神经模型；
+  /// 3. 恢复上次使用的语音包（若有，覆盖默认模型，重启自动回到所选音色）。
   Future<bool> initialize() async {
     final bool ok = await VoiceService.instance.initialize();
     if (useNativeModel) {
@@ -41,6 +43,11 @@ class PiperTtsService {
       } catch (_) {
         // 加载失败不影响主流程（后续 speak 自动回退）。
       }
+    }
+    try {
+      await VoicePackService.instance.restoreOnStartup();
+    } catch (_) {
+      // 恢复失败不影响主流程（speak 时自动回退系统 TTS）。
     }
     return ok;
   }
@@ -74,4 +81,23 @@ class PiperTtsService {
     VoiceService.instance.setSpeakErrorHandler(handler);
     SherpaTtsService.instance.setSpeakErrorHandler(handler);
   }
+
+  // -------------------- 语音包（多音色切换） --------------------
+
+  /// 加载指定目录的语音包（**立即生效**：sherpa-onnx 加载外部 ONNX；
+  /// 目录需含 *.onnx 与 tokens.txt / tts_config.json，可加载性由
+  /// [VoicePackService.isDirLoadable] 判定）。返回是否加载成功。
+  bool loadVoicePack(String dir) => SherpaTtsService.instance.loadModel(dir);
+
+  /// 切换语音包（服务层：付费门禁校验 + 加载 + 持久化；失败保持原音色）。
+  Future<bool> switchVoicePack(String packId) =>
+      VoicePackService.instance.applyPack(packId);
+
+  /// 可用语音包列表（manifest 包 + 自定义导入包 + 安装 / 解锁状态）。
+  Future<List<VoicePack>> getAvailableVoicePacks() =>
+      VoicePackService.instance.listPacks();
+
+  /// 当前语音包 id（空 = 未设置，实际生效为内置女声 / 系统音色）。
+  Future<String> getCurrentVoicePack() =>
+      VoicePackService.instance.currentPackId();
 }

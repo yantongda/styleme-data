@@ -663,11 +663,14 @@ class ModelDownloadService {
         }
       }
 
-      // 关键文件校验：ASR 需 encoder.onnx（≥4 文件）；TTS 需 tokens.txt 或 model.onnx。
+      // 关键文件校验：ASR 需 encoder.onnx（≥4 文件）；TTS 需 tokens.txt 或
+      // model.onnx。归档常带嵌套顶层目录（如 k2-fsa tar.bz2），根目录没有
+      // 关键文件时再尝试 resolveModelDir 定位嵌套模型目录，避免误报失败。
+      final bool rootOk = await File(p.join(destDir, 'tokens.txt')).exists() ||
+          await File(p.join(destDir, 'model.onnx')).exists();
       final bool keyOk = asrMode
           ? extracted >= 4
-          : await File(p.join(destDir, 'tokens.txt')).exists() ||
-              await File(p.join(destDir, 'model.onnx')).exists();
+          : rootOk || (await resolveModelDir(destDir)) != destDir;
       return keyOk;
     } catch (e) {
       debugPrint('[MODEL] 归档解压失败：$e');

@@ -19,6 +19,7 @@ import '../services/ecommerce_service.dart';
 import '../services/product_catalog_service.dart';
 import '../services/lora_training_service.dart';
 import '../services/trend_download_service.dart';
+import '../services/voice_pack_service.dart';
 import '../widgets/section_card.dart';
 
 /// 设置页：性能模式选择 + 设备信息 + 降级状态总览。
@@ -134,6 +135,9 @@ class SettingsScreen extends ConsumerWidget {
           const SizedBox(height: 16),
           // 个性化（LoRA）：反馈数据导出 + 适配器导入（训练在端外完成）。
           const _LoraCard(),
+          const SizedBox(height: 16),
+          // 语音包：神经音色下载 / 购买 / 试听 / 切换（兑换码入口在包管理页）。
+          _buildVoicePackCard(theme),
           const SizedBox(height: 16),
           // 模型管理（唯一入口）：下载 / 扫描加载 / 使用 / 删除 + 离线声明。
           _buildModelManageCard(context, theme, ref),
@@ -349,6 +353,32 @@ class SettingsScreen extends ConsumerWidget {
           subtitle: const Text('查看推荐模型、下载、扫描手机模型、切换或删除'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => context.push('/model-management'),
+        ),
+      ],
+    );
+  }
+
+  /// 语音包入口卡片：显示当前音色名，点击进入语音包管理页
+  /// （下载 / 购买 / 试听 / 切换 / 兑换码 / 自定义导入）。
+  Widget _buildVoicePackCard(ThemeData theme) {
+    return SectionCard(
+      title: '语音包',
+      subtitle: '神经音色下载 / 购买 / 试听 / 切换 · 购买记录仅存本机不上传',
+      children: <Widget>[
+        FutureBuilder<String>(
+          future: VoicePackService.instance.currentPackDisplayName(),
+          builder: (BuildContext context, AsyncSnapshot<String> snap) {
+            final String current =
+                snap.data ?? (snap.hasError ? '未知' : '加载中…');
+            return ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.record_voice_over_outlined),
+              title: const Text('语音包管理'),
+              subtitle: Text('当前音色：$current'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.push('/voice-packs'),
+            );
+          },
         ),
       ],
     );

@@ -20,6 +20,7 @@ import 'screens/splash_screen.dart';
 import 'screens/storage_screen.dart';
 import 'screens/voice_capture_flow.dart';
 import 'screens/voice_home_screen.dart';
+import 'screens/voice_pack_screen.dart';
 import 'screens/wardrobe_screen.dart';
 import 'screens/zone_annotation_screen.dart';
 
@@ -100,6 +101,12 @@ final GoRouter _router = GoRouter(
       path: '/model-management',
       builder: (BuildContext context, GoRouterState state) =>
           ModelManagementScreen(autoDownload: state.extra == true),
+    ),
+    // 语音包：神经音色下载 / 购买 / 试听 / 切换（购买记录仅存本机）。
+    GoRoute(
+      path: '/voice-packs',
+      builder: (BuildContext context, GoRouterState state) =>
+          const VoicePackScreen(),
     ),
     // 试衣镜模式：大屏试穿体验（未来试衣镜 APP 的基础页面）。
     GoRoute(
