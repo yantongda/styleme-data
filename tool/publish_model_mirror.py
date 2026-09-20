@@ -32,6 +32,12 @@
 #   * Gitee's release-attachment endpoint takes the numeric release id:
 #     POST /repos/{owner}/{repo}/releases/{release_id}/attach_files
 #     (using the tag name returns 404).
+#   * Housekeeping: GET the same path to LIST attachments (it returns the
+#     ids that the release object does not expose), and DELETE
+#     /repos/{owner}/{repo}/releases/{release_id}/attach_files/{attach_id}
+#     to remove a stale one. Both are wired up as --list / --delete-stale.
+#   * PATCHing a release requires tag_name in the body, otherwise Gitee
+#     silently ignores the update (the response looks successful).
 
 import argparse
 import hashlib
@@ -117,14 +123,29 @@ def ensure_release(token, owner, repo, tag):
     return None
 
 
+def list_attachments(token, owner, repo, rel_id):
+    atts = api(token, "/repos/%s/%s/releases/%s/attach_files" % (owner, repo, rel_id))
+    if not isinstance(atts, list):
+        print("   [ERR] cannot list attachments:", str(atts)[:150])
+        return []
+    for a in atts:
+        print("   id=%-9s %-58s %.2f MB"
+              % (a.get("id"), a.get("name"), (a.get("size") or 0) / 1048576))
+    return atts
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--token", required=True, help="Gitee access token")
     ap.add_argument("--repo", required=True, help="owner/name, e.g. yan-tongda/styleme-models")
     ap.add_argument("--tag", default="models-v1")
-    ap.add_argument("--archive", action="append", required=True,
+    ap.add_argument("--archive", action="append",
                     help="local archive to publish (repeatable)")
     ap.add_argument("--chunk-mb", type=int, default=26)
+    ap.add_argument("--list", action="store_true",
+                    help="only list the release attachments (with ids)")
+    ap.add_argument("--delete-stale", metavar="NAME", action="append",
+                    help="delete an attachment by exact name (repeatable)")
     args = ap.parse_args()
 
     owner, repo = args.repo.split("/", 1)
@@ -134,6 +155,31 @@ def main():
         print("[ERR] could not resolve the release")
         return 2
     rel_id = rel["id"]
+
+    if args.list or args.delete_stale:
+        if args.delete_stale:
+            atts = api(args.token,
+                       "/repos/%s/%s/releases/%s/attach_files" % (owner, repo, rel_id))
+            by_name = {a.get("name"): a.get("id") for a in atts} \
+                if isinstance(atts, list) else {}
+            for name in args.delete_stale:
+                aid = by_name.get(name)
+                if not aid:
+                    print("   [skip] not found:", name)
+                    continue
+                out, err = curl(["-X", "DELETE",
+                                 "%s/repos/%s/%s/releases/%s/attach_files/%s"
+                                 "?access_token=%s" % (API, owner, repo, rel_id, aid,
+                                                         urllib.parse.quote(args.token))],
+                                token=args.token)
+                print("   [deleted] %s -> %s" % (name, (out or err)[:60] or "ok"))
+        print("\n=== attachments ===")
+        list_attachments(args.token, owner, repo, rel_id)
+        return 0
+
+    if not args.archive:
+        print("[ERR] pass --archive to publish, or --list / --delete-stale")
+        return 2
 
     base = "https://gitee.com/%s/%s/releases/download/%s/" % (owner, repo, args.tag)
     print("\n=== publishing %d archive(s) ===" % len(args.archive))

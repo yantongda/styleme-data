@@ -54,6 +54,22 @@ python tool/publish_model_mirror.py \
 #    assets/models/manifest.json（或先跑 python 脚本批量改再跑测试）
 ```
 
+附件管理（清理历史文件 / 查看现状）：
+
+```bash
+# 列出附件（含 id；release 对象本身不返回 id）
+python tool/publish_model_mirror.py --token <T> --repo yan-tongda/styleme-models \
+  --tag models-v1 --list
+# 按名称删除历史附件
+python tool/publish_model_mirror.py --token <T> --repo yan-tongda/styleme-models \
+  --tag models-v1 --delete-stale _probe.txt \
+  --delete-stale sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23.tar.bz2
+```
+
+> 2026-09-20 已清理：早期上传的探针文件与「单文件 ASR 副本」均已删除，发行版只剩 8 个分片。
+> 需要改发行版说明时**必须带上 `tag_name`**，否则 Gitee 会静默忽略 PATCH（返回体看似成功）。
+> 权威清单同时写在发行版说明与仓库 README 里，避免有人误用非 `.00N` 文件。
+
 脚本要点（踩过的坑）：
 - 上传端点用**数字 release id**：`POST /repos/{owner}/{repo}/releases/{release_id}/attach_files`
   （用 tag 名会 404）。
