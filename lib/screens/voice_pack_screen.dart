@@ -408,7 +408,6 @@ class _VoicePackScreenState extends State<VoicePackScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
         title: Text('语音包（当前：$_currentName）'),

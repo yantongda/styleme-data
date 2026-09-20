@@ -207,7 +207,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       title: '性别与年龄（用于推荐）',
       children: <Widget>[
         const Text('性别', style: TextStyle(fontSize: 12)),
-        const SizedBox(height: 6),
+        const SizedBox(height: 4),
         SegmentedButton<String>(
           segments: const <ButtonSegment<String>>[
             ButtonSegment<String>(value: 'female', label: Text('女')),
@@ -336,7 +336,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             title: '肤色与发型',
             children: <Widget>[
               const Text('肤色基调', style: TextStyle(fontSize: 12)),
-              const SizedBox(height: 6),
+              const SizedBox(height: 4),
               SegmentedButton<String>(
                 segments: kSkinToneOptions
                     .map((SkinToneOption o) => ButtonSegment<String>(

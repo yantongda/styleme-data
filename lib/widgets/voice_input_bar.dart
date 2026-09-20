@@ -281,11 +281,11 @@ class _VoiceInputBarState extends ConsumerState<VoiceInputBar>
                           filled: true,
                           fillColor: theme.colorScheme.surfaceContainerHighest,
                           contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 10,
+                            horizontal: 12,
+                            vertical: 8,
                           ),
                           border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(24),
+                            borderRadius: BorderRadius.circular(20),
                             borderSide: BorderSide.none,
                           ),
                           suffixIcon: _hasText
@@ -330,7 +330,7 @@ class _VoiceInputBarState extends ConsumerState<VoiceInputBar>
                 ),
               // 识别中的波浪动画。
               if (listening) ...<Widget>[
-                const SizedBox(height: 6),
+                const SizedBox(height: 4),
                 AnimatedBuilder(
                   animation: _waveController,
                   builder: (BuildContext context, Widget? child) {

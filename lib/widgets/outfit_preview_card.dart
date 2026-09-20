@@ -260,7 +260,7 @@ class _OutfitPreviewCardState extends State<OutfitPreviewCard> {
             child: RepaintBoundary(
               key: _boundaryKey,
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(12),
                 child: Container(
                   decoration: const BoxDecoration(
                     gradient: LinearGradient(
@@ -437,7 +437,7 @@ class _BeautyAdviceList extends StatelessWidget {
           child: Row(
             children: <Widget>[
               Icon(_kindIcon(kind), size: 16, color: theme.colorScheme.primary),
-              const SizedBox(width: 6),
+              const SizedBox(width: 8),
               Text(
                 kind.label,
                 style: theme.textTheme.titleSmall,
@@ -458,7 +458,7 @@ class _BeautyAdviceList extends StatelessWidget {
           child: Row(
             children: <Widget>[
               _swatch(theme, top.entry.hex, size: 34),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -484,11 +484,11 @@ class _BeautyAdviceList extends StatelessWidget {
         final MakeupRecommendation r = list[i];
         sections.add(
           Padding(
-            padding: const EdgeInsets.only(top: 6),
+            padding: const EdgeInsets.only(top: 4),
             child: Row(
               children: <Widget>[
                 _swatch(theme, r.entry.hex, size: 20),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     '${r.entry.label}：${r.reason}',

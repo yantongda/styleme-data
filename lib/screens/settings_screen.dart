@@ -230,7 +230,7 @@ class SettingsScreen extends ConsumerWidget {
                     Icons.info_outline,
                     color: theme.colorScheme.onTertiaryContainer,
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       '在低端设备上选择「省资源」可显著降低内存与算力占用，'
@@ -345,7 +345,7 @@ class SettingsScreen extends ConsumerWidget {
             ),
           ],
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.model_training_outlined),
@@ -408,7 +408,7 @@ class SettingsScreen extends ConsumerWidget {
         // 训练中：实时进度条 + 预计剩余时间（ETA）。
         if (p.isTraining)
           Padding(
-            padding: const EdgeInsets.only(top: 6),
+            padding: const EdgeInsets.only(top: 4),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -517,7 +517,7 @@ class SettingsScreen extends ConsumerWidget {
         children: <Widget>[
           _InfoRow('LLM 路径', llmPath ?? '规则推理（无 GGUF）'),
           _InfoRow('加载状态', statusText),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           Row(
             children: <Widget>[
               Expanded(
@@ -815,7 +815,7 @@ class _VoiceprintEnrollDialogState
                 textAlign: TextAlign.center,
                 style: theme.textTheme.titleMedium?.copyWith(
                   color: theme.colorScheme.onPrimaryContainer,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                   height: 1.5,
                 ),
               ),
@@ -850,7 +850,7 @@ class _VoiceprintEnrollDialogState
                       ? theme.colorScheme.primary
                       : theme.colorScheme.onSurfaceVariant,
                 )),
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
             // 录音按钮（含录音动画：busy 时脉动转圈）。
             Center(
               child: SizedBox(
@@ -875,7 +875,7 @@ class _VoiceprintEnrollDialogState
                 ),
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             Text(
               done ? '完成！' : (_busy ? '正在聆听…' : '点一下开始录音'),
               textAlign: TextAlign.center,
@@ -1610,7 +1610,7 @@ class _EcommerceCardState extends ConsumerState<_EcommerceCard> {
           const Divider(height: 20),
           // 品牌选择（保存偏好；关闭后保留，重新开启时按偏好下载）。
           Text('偏好品牌', style: theme.textTheme.titleSmall),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           _buildChipWrap(
             options: kEcommerceBrandOptions,
             selected: _settings.preferredBrands,
@@ -1619,7 +1619,7 @@ class _EcommerceCardState extends ConsumerState<_EcommerceCard> {
           const SizedBox(height: 12),
           // 品类选择。
           Text('偏好品类', style: theme.textTheme.titleSmall),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           _buildChipWrap(
             options: kEcommerceCategoryOptions,
             selected: _settings.preferredCategories,

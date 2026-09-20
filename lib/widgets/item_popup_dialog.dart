@@ -206,14 +206,14 @@ class _ItemPopupDialogState extends ConsumerState<ItemPopupDialog>
                     child: const Text('返回整体'),
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 Expanded(
                   child: FilledButton(
                     onPressed: widget.onReplace,
                     child: const Text('换一件'),
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 Expanded(
                   child: OutlinedButton(
                     onPressed: _showLocation,
@@ -260,7 +260,7 @@ class _ItemPopupDialogState extends ConsumerState<ItemPopupDialog>
 
   Widget _tag(ThemeData theme, String text, {IconData? icon}) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: theme.colorScheme.secondaryContainer,
         borderRadius: BorderRadius.circular(8),
@@ -286,7 +286,7 @@ class _ItemPopupDialogState extends ConsumerState<ItemPopupDialog>
 
   Widget _colorTag(ThemeData theme, String name, String hex) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: theme.colorScheme.secondaryContainer,
         borderRadius: BorderRadius.circular(8),

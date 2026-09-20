@@ -1233,7 +1233,7 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
                 filled: true,
                 fillColor: theme.colorScheme.surfaceContainerHighest,
                 contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 14,
+                  horizontal: 12,
                   vertical: 8,
                 ),
                 border: OutlineInputBorder(

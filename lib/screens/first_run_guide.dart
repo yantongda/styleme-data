@@ -173,7 +173,7 @@ class _FirstRunGuideScreenState extends ConsumerState<FirstRunGuideScreen> {
                 : const Icon(Icons.camera_alt_outlined),
             label: Text(_capturing ? '打开相机…' : '拍照'),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           // 兜底：无相机 / 相机权限被拒时，可从相册选择。
           TextButton.icon(
             onPressed: _capturing ? null : _pickFullBodyFromGallery,
@@ -226,7 +226,7 @@ class _FirstRunGuideScreenState extends ConsumerState<FirstRunGuideScreen> {
                     color: theme.colorScheme.primary,
                   ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 4),
                 Text(
                   '（基于身高体重的本地估算，后续可手动微调）',
                   style: theme.textTheme.bodySmall,
@@ -290,7 +290,7 @@ class _FirstRunGuideScreenState extends ConsumerState<FirstRunGuideScreen> {
         const SizedBox(height: 12),
         const Text('你的身高体重？',
             style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
-        const SizedBox(height: 6),
+        const SizedBox(height: 4),
         const Text(
           '可语音说「身高175，体重65」，也可直接输入或拖动滑块。',
           textAlign: TextAlign.center,
@@ -465,9 +465,9 @@ class _FirstRunGuideScreenState extends ConsumerState<FirstRunGuideScreen> {
     final bool listening = voice.status == VoiceStatus.listening;
     return Material(
       color: theme.colorScheme.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(28),
+      borderRadius: BorderRadius.circular(20),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         child: Row(
           children: <Widget>[
             Expanded(

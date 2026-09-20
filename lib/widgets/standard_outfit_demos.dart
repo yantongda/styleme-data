@@ -36,7 +36,7 @@ class StandardOutfitDemos extends StatelessWidget {
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         itemCount: kCount,
-        separatorBuilder: (_, __) => const SizedBox(width: 10),
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
         itemBuilder: (BuildContext context, int i) {
           final int index = i + 1;
           final String bundlePath = StandardLibrary.instance.outfitDemoBundlePath(index);

@@ -724,7 +724,7 @@ class _PhotoEditorState extends State<_PhotoEditor> {
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 11,
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),

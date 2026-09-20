@@ -645,7 +645,7 @@ class _RelayoutScreenState extends ConsumerState<RelayoutScreen> {
                 height: 16,
                 child: CircularProgressIndicator(strokeWidth: 2),
               ),
-            if (_identifying) const SizedBox(width: 6),
+            if (_identifying) const SizedBox(width: 8),
             if (_identifying)
               Text('识别中…', style: theme.textTheme.bodySmall),
           ],
@@ -718,7 +718,7 @@ class _RelayoutScreenState extends ConsumerState<RelayoutScreen> {
               children: <Widget>[
                 Icon(Icons.inventory_2_outlined,
                     size: 16, color: theme.colorScheme.primary),
-                const SizedBox(width: 6),
+                const SizedBox(width: 8),
                 Text(
                   '${zone.zoneName}（${kZoneTypeMap[zone.zoneType] ?? zone.zoneType}）',
                   style: const TextStyle(fontWeight: FontWeight.w600),
@@ -730,7 +730,7 @@ class _RelayoutScreenState extends ConsumerState<RelayoutScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             if (ids.isEmpty)
               Text(
                 '未识别到衣物，可在下方手动分配',
@@ -884,7 +884,7 @@ class _RelayoutScreenState extends ConsumerState<RelayoutScreen> {
             '点击未分配单品，再点击上方分区完成分配：',
             style: theme.textTheme.bodySmall,
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           Wrap(
             spacing: 6,
             runSpacing: 6,

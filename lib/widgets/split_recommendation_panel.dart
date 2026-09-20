@@ -198,7 +198,7 @@ class _PanelTile extends StatelessWidget {
                   onItemTap: (WardrobeItem it) => onShowItem(outfit, it),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

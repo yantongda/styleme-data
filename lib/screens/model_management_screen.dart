@@ -218,7 +218,7 @@ class _ModelManagementScreenState extends ConsumerState<ModelManagementScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             Text(
               '自动扫描手机 Download / Documents / App 模型目录中的模型文件'
               '（GGUF/TFLite/ONNX），发现后直接点按加载，无需联网下载。',
@@ -243,14 +243,14 @@ class _ModelManagementScreenState extends ConsumerState<ModelManagementScreen> {
               ],
             ),
             if (_scanned.isNotEmpty) ...<Widget>[
-              const SizedBox(height: 6),
+              const SizedBox(height: 4),
               Text(
                 '发现 ${_scanned.length} 个模型文件（点按加载）：',
                 style: theme.textTheme.bodySmall,
               ),
               for (final ScannedModelFile m in _scanned)
                 Card(
-                  margin: const EdgeInsets.only(top: 6),
+                  margin: const EdgeInsets.only(top: 4),
                   color: theme.colorScheme.surfaceContainerHighest,
                   child: ListTile(
                     dense: true,
@@ -356,7 +356,7 @@ class _ModelManagementScreenState extends ConsumerState<ModelManagementScreen> {
             const SizedBox(height: 12),
             if (mp.usingBuiltIn)
               Padding(
-                padding: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
                   '当前使用内置模型清单（远程清单未配置）。端点配置后即可下载。',
                   style: theme.textTheme.bodySmall?.copyWith(
@@ -560,7 +560,7 @@ class _ModelManagementScreenState extends ConsumerState<ModelManagementScreen> {
                 g.label,
                 style: theme.textTheme.titleSmall?.copyWith(
                   color: theme.colorScheme.primary,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
@@ -952,7 +952,7 @@ class _ModelCardState extends ConsumerState<_ModelCard> {
       const SizedBox(height: 8),
       for (final (String k, String v) in rows)
         Padding(
-          padding: const EdgeInsets.symmetric(vertical: 3),
+          padding: const EdgeInsets.symmetric(vertical: 4),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
@@ -993,7 +993,7 @@ class _ModelCardState extends ConsumerState<_ModelCard> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         LinearProgressIndicator(value: progress > 0 ? progress : null),
-        const SizedBox(height: 6),
+        const SizedBox(height: 4),
         Text(
           parts.isEmpty
               ? (paused ? '已暂停，可继续下载' : '正在建立连接…')

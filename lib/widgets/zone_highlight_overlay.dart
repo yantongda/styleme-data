@@ -239,7 +239,7 @@ class _ZoneHighlightOverlayState extends State<ZoneHighlightOverlay>
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: highlighted ? 11 : 9,
-                  fontWeight: highlighted ? FontWeight.bold : FontWeight.normal,
+                  fontWeight: highlighted ? FontWeight.w600 : FontWeight.normal,
                 ),
               ),
             ),

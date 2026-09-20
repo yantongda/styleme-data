@@ -401,7 +401,7 @@ class _LocationScreenState extends ConsumerState<LocationScreen> {
                 children: <Widget>[
                   Icon(Icons.inventory_2_outlined,
                       size: 18, color: theme.colorScheme.outline),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 8),
                   Text(group.title, style: theme.textTheme.titleSmall),
                 ],
               ),
@@ -445,7 +445,7 @@ class _LocationScreenState extends ConsumerState<LocationScreen> {
                   size: 18,
                   color: theme.colorScheme.primary,
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(group.title, style: theme.textTheme.titleSmall),
                 ),
@@ -605,7 +605,7 @@ class _NumberBadge extends StatelessWidget {
         style: const TextStyle(
           color: Colors.white,
           fontSize: 11,
-          fontWeight: FontWeight.bold,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );

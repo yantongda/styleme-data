@@ -74,7 +74,7 @@ class _SplashScreenState extends State<SplashScreen> {
             Text(
               'StyleMe',
               style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w600,
                     color: scheme.primary,
                   ),
             ),
