@@ -41,9 +41,13 @@ CN     : CN=StyleMe, OU=StyleMe, O=StyleMe, L=Beijing, ST=Beijing, C=CN
 
 ## 3. 隐私政策
 
-- 内容：`docs/privacy_policy.html`（与 App 内「关于与合规」一致；文本版 `assets/notices/privacy_policy.txt`）。
-- ⚠️ **待办**：Play 要求**公网可访问 URL**——需要把该 HTML 托管
-  （任选其一：GitHub Pages / Gitee Pages / 自有域名静态托管），然后把 URL 填入商店资料。
+- 内容：`docs/privacy_policy.html`（**v1.1，2026-09-20**：新增「AI 模型包下载」章节，覆盖模型分片镜像的可选联网；应用内文本版 `assets/notices/privacy_policy.txt` 已同步）。
+- **当前可用 URL（已验证匿名可访问，HTTP 200）**：
+  `https://gitee.com/yan-tongda/styleme-models/raw/master/privacy_policy.html`
+- 升级（可选）：在 Gitee 网页上给公开仓库 `styleme-models` 开 **Gitee Pages**
+  （仓库页 → 服务 → Gitee Pages → 部署分支 master、目录 / → 启动；需实名认证）。
+  开启后改用更美观的 `https://yan-tongda.gitee.io/styleme-models/privacy_policy.html`。
+  注意：Pages 无法通过 API 开启（POST/GET 均 405），必须网页手动操作一次。
 
 ## 4. 商店素材（待办：依赖真机/模拟器）
 
