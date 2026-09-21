@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/constants.dart';
 import '../models/wardrobe_item.dart';
 import '../providers/voice_provider.dart';
+import 'app_button.dart';
 
 /// 打开单品弹窗（全屏 Dialog）。
 ///
@@ -200,24 +201,31 @@ class _ItemPopupDialogState extends ConsumerState<ItemPopupDialog>
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
             child: Row(
               children: <Widget>[
+                // 三个按钮并排 → 一律 compact（40dp），避免 48dp 命中框在窄屏
+                // 互相挤压或横向溢出。
                 Expanded(
-                  child: OutlinedButton(
+                  child: AppButton.compact(
+                    label: '返回整体',
+                    variant: AppButtonVariant.outlined,
                     onPressed: _autoClose,
-                    child: const Text('返回整体'),
                   ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: FilledButton(
-                    onPressed: widget.onReplace,
-                    child: const Text('换一件'),
+                  child: AppButton.compact(
+                    label: '换一件',
+                    variant: AppButtonVariant.filled,
+                    // 未提供替换回调时保持禁用，但点击仍有 ui.tap 日志。
+                    isDisabled: widget.onReplace == null,
+                    onPressed: () => widget.onReplace?.call(),
                   ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: OutlinedButton(
+                  child: AppButton.compact(
+                    label: '看位置',
+                    variant: AppButtonVariant.outlined,
                     onPressed: _showLocation,
-                    child: const Text('看位置'),
                   ),
                 ),
               ],

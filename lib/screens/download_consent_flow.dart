@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../services/download_network_policy.dart';
 import '../services/wifi_only_queue.dart';
+import '../widgets/app_button.dart';
 
 /// 下载前的网络门禁结论。
 enum DownloadGate {
@@ -49,18 +50,29 @@ Future<DownloadGate> confirmDownloadWithNetworkGate(
         '选择「仅 WiFi 下载」会加入等待队列，'
         '连上 WiFi 后自动开始，无需再手动操作。',
       ),
+      // 三键并排 + 全局 48dp 最小命中框会横向溢出 → 用 compact（40dp 高、
+      // 命中框仍 ≥48dp 宽），并交给 Wrap 自动换行，避免 RenderFlex 越界。
       actions: <Widget>[
-        TextButton(
-          onPressed: () => Navigator.pop(c, _GateChoice.cancel),
-          child: const Text('取消'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(c, _GateChoice.wifiOnly),
-          child: const Text('仅 WiFi 下载'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(c, _GateChoice.proceed),
-          child: const Text('继续下载'),
+        Wrap(
+          spacing: 4,
+          runSpacing: 4,
+          alignment: WrapAlignment.end,
+          children: <Widget>[
+            AppButton.compact(
+              label: '取消',
+              variant: AppButtonVariant.text,
+              onPressed: () => Navigator.pop(c, _GateChoice.cancel),
+            ),
+            AppButton.compact(
+              label: '仅 WiFi 下载',
+              variant: AppButtonVariant.text,
+              onPressed: () => Navigator.pop(c, _GateChoice.wifiOnly),
+            ),
+            AppButton.compact(
+              label: '继续下载',
+              onPressed: () => Navigator.pop(c, _GateChoice.proceed),
+            ),
+          ],
         ),
       ],
     ),

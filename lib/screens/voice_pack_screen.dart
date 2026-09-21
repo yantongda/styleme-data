@@ -9,6 +9,7 @@ import '../services/piper_tts_service.dart';
 import '../services/purchase_service.dart';
 import '../services/sherpa_tts_service.dart';
 import '../services/voice_pack_service.dart';
+import '../widgets/app_button.dart';
 import '../widgets/section_card.dart';
 
 /// 语音包管理页（高德导航式多音色体验的入口）。
@@ -212,19 +213,24 @@ class _VoicePackScreenState extends State<VoicePackScreen> {
               ),
               const SizedBox(height: 16),
               if (pack.previewDays > 0)
-                OutlinedButton(
+                AppButton(
+                  label: '免费试用',
+                  variant: AppButtonVariant.outlined,
+                  expand: true,
                   onPressed: () => Navigator.pop(c, false),
-                  child: const Text('免费试用'),
                 ),
               const SizedBox(height: 8),
-              FilledButton(
+              AppButton(
+                label: '立即购买',
+                expand: true,
                 onPressed: () => Navigator.pop(c, true),
-                child: const Text('立即购买'),
               ),
               const SizedBox(height: 8),
-              TextButton(
+              AppButton(
+                label: '使用兑换码',
+                variant: AppButtonVariant.text,
+                expand: true,
                 onPressed: () => Navigator.pop(c, null),
-                child: const Text('使用兑换码'),
               ),
             ],
           ),
@@ -276,13 +282,13 @@ class _VoicePackScreenState extends State<VoicePackScreen> {
           '${simulated ? '\n（开发构建：模拟支付，不会真实扣费）' : ''}',
         ),
         actions: <Widget>[
-          TextButton(
+          AppButton.compact(
+            label: '取消',
             onPressed: () => Navigator.pop(c, false),
-            child: const Text('取消'),
           ),
-          FilledButton(
+          AppButton.compact(
+            label: '确认支付',
             onPressed: () => Navigator.pop(c, true),
-            child: const Text('确认支付'),
           ),
         ],
       ),
@@ -316,13 +322,13 @@ class _VoicePackScreenState extends State<VoicePackScreen> {
           ],
         ),
         actions: <Widget>[
-          TextButton(
+          AppButton.compact(
+            label: '取消',
             onPressed: () => Navigator.pop(c, false),
-            child: const Text('取消'),
           ),
-          FilledButton(
+          AppButton.compact(
+            label: '兑换',
             onPressed: () => Navigator.pop(c, true),
-            child: const Text('兑换'),
           ),
         ],
       ),
@@ -347,13 +353,14 @@ class _VoicePackScreenState extends State<VoicePackScreen> {
         title: const Text('删除语音包'),
         content: Text('确定删除「${pack.name}」吗？删除后可重新下载。'),
         actions: <Widget>[
-          TextButton(
+          AppButton.compact(
+            label: '取消',
             onPressed: () => Navigator.pop(c, false),
-            child: const Text('取消'),
           ),
-          FilledButton(
+          AppButton.compact(
+            label: '删除',
+            variant: AppButtonVariant.danger,
             onPressed: () => Navigator.pop(c, true),
-            child: const Text('删除'),
           ),
         ],
       ),
@@ -412,10 +419,12 @@ class _VoicePackScreenState extends State<VoicePackScreen> {
       appBar: AppBar(
         title: Text('语音包（当前：$_currentName）'),
         actions: <Widget>[
-          IconButton(
+          AppIconButton(
+            icon: Icons.redeem_outlined,
             tooltip: '兑换码',
-            icon: const Icon(Icons.redeem_outlined),
-            onPressed: _busy ? null : _redeemDialog,
+            logName: '兑换码',
+            isDisabled: _busy,
+            onPressedAsync: _redeemDialog,
           ),
         ],
       ),
@@ -447,13 +456,13 @@ class _VoicePackScreenState extends State<VoicePackScreen> {
                     title: '自定义音色',
                     subtitle: '从文件导入 .onnx 音色（可分多次补齐 tokens.txt 等文件）',
                     children: <Widget>[
-                      SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton.icon(
-                          icon: const Icon(Icons.folder_open),
-                          label: const Text('选择文件导入'),
-                          onPressed: _busy ? null : _importPick,
-                        ),
+                      AppButton(
+                        label: '选择文件导入',
+                        icon: Icons.folder_open,
+                        variant: AppButtonVariant.outlined,
+                        expand: true,
+                        isDisabled: _busy,
+                        onPressedAsync: _importPick,
                       ),
                     ],
                   ),
@@ -477,12 +486,14 @@ class _PackCard extends StatelessWidget {
   final String etaText;
   final bool anyDownloading;
   final bool busy;
-  final VoidCallback onPreview;
-  final VoidCallback onApply;
-  final VoidCallback onDownload;
-  final VoidCallback onCancel;
-  final VoidCallback onDelete;
-  final VoidCallback onUnlock;
+  // 改为异步回调：交给 AppButton 的 onPressedAsync 后，执行期间按钮自动
+  // 进入加载态并忽略重复点击（此前连点会并发跑多个下载 / 试听）。
+  final AppAsyncCallback onPreview;
+  final AppAsyncCallback onApply;
+  final AppAsyncCallback onDownload;
+  final AppAsyncCallback onCancel;
+  final AppAsyncCallback onDelete;
+  final AppAsyncCallback onUnlock;
 
   const _PackCard({
     required this.pack,
@@ -567,10 +578,12 @@ class _PackCard extends StatelessWidget {
                 Text(_sizeText, style: theme.textTheme.bodySmall),
                 const Spacer(),
                 if (pack.installed && !isCurrent && pack.deletable)
-                  TextButton.icon(
-                    icon: const Icon(Icons.delete_outline, size: 18),
-                    label: const Text('删除'),
-                    onPressed: busy ? null : onDelete,
+                  AppButton.compact(
+                    label: '删除',
+                    icon: Icons.delete_outline,
+                    variant: AppButtonVariant.danger,
+                    isDisabled: busy,
+                    onPressedAsync: onDelete,
                   ),
               ],
             ),
@@ -587,7 +600,11 @@ class _PackCard extends StatelessWidget {
                       style: theme.textTheme.bodySmall,
                     ),
                   ),
-                  TextButton(onPressed: onCancel, child: const Text('取消')),
+                  AppButton.compact(
+                    label: '取消',
+                    logName: '取消下载',
+                    onPressed: onCancel,
+                  ),
                 ],
               ),
             ] else ...<Widget>[
@@ -597,39 +614,41 @@ class _PackCard extends StatelessWidget {
                 runSpacing: 4,
                 children: <Widget>[
                   if (pack.incomplete)
-                    TextButton.icon(
-                      icon: const Icon(Icons.warning_amber_outlined,
-                          size: 18),
-                      label: const Text('文件不全'),
-                      onPressed: null,
+                    const AppButton.compact(
+                      label: '文件不全',
+                      icon: Icons.warning_amber_outlined,
+                      isDisabled: true,
                     ),
                   if (pack.installed && !pack.incomplete)
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.play_circle_outline, size: 18),
-                      label: const Text('试听'),
-                      onPressed: busy ? null : onPreview,
+                    AppButton.compact(
+                      label: '试听',
+                      icon: Icons.play_circle_outline,
+                      variant: AppButtonVariant.outlined,
+                      isDisabled: busy,
+                      onPressedAsync: onPreview,
                     ),
                   if (pack.installed && !pack.incomplete && !isCurrent)
-                    FilledButton.icon(
-                      icon: const Icon(Icons.check_circle_outline, size: 18),
-                      label: const Text('使用'),
-                      onPressed: busy ? null : onApply,
+                    AppButton.compact(
+                      label: '使用',
+                      icon: Icons.check_circle_outline,
+                      isDisabled: busy,
+                      onPressedAsync: onApply,
                     ),
                   if (pack.isPremium && pack.installed && !pack.unlocked)
-                    FilledButton.icon(
-                      icon: const Icon(Icons.lock_open, size: 18),
-                      label: const Text('解锁'),
-                      onPressed: busy ? null : onUnlock,
+                    AppButton.compact(
+                      label: '解锁',
+                      icon: Icons.lock_open,
+                      isDisabled: busy,
+                      onPressedAsync: onUnlock,
                     ),
                   if (!pack.installed && pack.type != 'system')
-                    FilledButton.icon(
-                      icon: const Icon(Icons.download_outlined, size: 18),
-                      label: Text(
-                        pack.isPremium && !pack.sponsored
-                            ? '下载（可试用）'
-                            : '下载',
-                      ),
-                      onPressed: busy || anyDownloading ? null : onDownload,
+                    AppButton.compact(
+                      label: pack.isPremium && !pack.sponsored
+                          ? '下载（可试用）'
+                          : '下载',
+                      icon: Icons.download_outlined,
+                      isDisabled: busy || anyDownloading,
+                      onPressedAsync: onDownload,
                     ),
                 ],
               ),

@@ -13,6 +13,7 @@ import '../models/wardrobe_item.dart';
 import '../providers/voice_provider.dart';
 import '../providers/wardrobe_provider.dart';
 import '../services/voiceprint_service.dart';
+import '../widgets/app_button.dart';
 
 /// 语音录入向导（**说一句话 + 拍照 + 说位置，自动保存**）。
 ///
@@ -67,9 +68,11 @@ class _VoiceCaptureFlowScreenState
         automaticallyImplyLeading: false,
         title: Text('语音录入（${_step + 1}/${_kSteps.length}）'),
         actions: <Widget>[
-          TextButton(
+          AppButton.compact(
+            label: '取消',
+            logName: '取消语音录入',
+            variant: AppButtonVariant.text,
             onPressed: () => context.pop(),
-            child: const Text('取消'),
           ),
         ],
       ),
@@ -148,10 +151,11 @@ class _VoiceCaptureFlowScreenState
         Text(body, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
         if (_step == 1 && _imagePath.isEmpty) ...<Widget>[
           const SizedBox(height: 20),
-          FilledButton.icon(
-            onPressed: _busy ? null : _capture,
-            icon: const Icon(Icons.camera_alt_outlined),
-            label: const Text('拍照'),
+          AppButton(
+            label: '拍照',
+            icon: Icons.camera_alt_outlined,
+            isDisabled: _busy,
+            onPressedAsync: _capture,
           ),
         ],
         if (_step == 1 && _imagePath.isNotEmpty) ...<Widget>[
@@ -168,26 +172,27 @@ class _VoiceCaptureFlowScreenState
         ],
         if (_step == 0 && _desc != null) ...<Widget>[
           const SizedBox(height: 20),
-          FilledButton.icon(
+          AppButton(
+            label: '继续',
+            icon: Icons.arrow_forward,
             onPressed: () => _next(),
-            icon: const Icon(Icons.arrow_forward),
-            label: const Text('继续'),
           ),
         ],
         if (_step == 3 && _location != null) ...<Widget>[
           const SizedBox(height: 20),
-          FilledButton.icon(
-            onPressed: _busy ? null : _save,
-            icon: const Icon(Icons.check),
-            label: const Text('保存'),
+          AppButton(
+            label: '保存',
+            icon: Icons.check,
+            isDisabled: _busy,
+            onPressedAsync: _save,
           ),
         ],
         if (_step >= 4) ...<Widget>[
           const SizedBox(height: 20),
-          FilledButton.icon(
+          AppButton(
+            label: '返回首页',
+            icon: Icons.home_outlined,
             onPressed: () => context.pop(),
-            icon: const Icon(Icons.home_outlined),
-            label: const Text('返回首页'),
           ),
         ],
       ],
@@ -217,15 +222,14 @@ class _VoiceCaptureFlowScreenState
               ),
             ),
             if (vpRequired) ...<Widget>[
-              IconButton(
+              AppIconButton(
+                icon: Icons.verified_user_outlined,
                 tooltip: voice.needsVerification ? '需验证声纹' : '验证声纹',
-                icon: Icon(
-                  Icons.verified_user_outlined,
-                  color: voice.needsVerification
-                      ? theme.colorScheme.error
-                      : theme.colorScheme.primary,
-                ),
-                onPressed: () => _verifyVoiceprint(context),
+                logName: '验证声纹',
+                color: voice.needsVerification
+                    ? theme.colorScheme.error
+                    : theme.colorScheme.primary,
+                onPressedAsync: () => _verifyVoiceprint(context),
               ),
               const SizedBox(width: 4),
             ],

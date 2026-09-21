@@ -252,7 +252,6 @@ void main() {
     });
 
     test('篡改校验和 / 畸形输入均拒绝', () {
-      final String code = RedemptionCode.generate('male-magnetic', 'xyz789');
       // 错误校验和（sha256 前 8 位恰为 00000000 的概率可忽略）。
       expect(
         RedemptionCode.verify('SM-MALE_MAGNETIC-xyz789-00000000'),

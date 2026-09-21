@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../core/constants.dart';
 import '../models/storage_furniture.dart';
 import '../providers/storage_provider.dart';
+import 'app_button.dart';
 import 'zone_highlight_overlay.dart';
 
 /// 录入衣物时的「图片选分区」控件。
@@ -75,9 +76,11 @@ class _StoragePhotoZonePickerState
                 style: theme.textTheme.bodySmall,
               ),
             ),
-            TextButton(
+            // 与左侧说明文字紧邻 → compact（40dp），不占用照片手势区。
+            AppButton.compact(
+              label: '去添加',
+              variant: AppButtonVariant.text,
               onPressed: () => context.push('/storage'),
-              child: const Text('去添加'),
             ),
           ],
         ),

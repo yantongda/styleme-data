@@ -8,6 +8,7 @@ import '../models/storage_furniture.dart';
 import '../models/wardrobe_item.dart';
 import '../providers/storage_provider.dart';
 import '../providers/voice_provider.dart';
+import '../widgets/app_button.dart';
 import '../widgets/outfit_preview_card.dart';
 import '../widgets/zone_highlight_overlay.dart';
 
@@ -303,10 +304,11 @@ class _LocationScreenState extends ConsumerState<LocationScreen> {
       appBar: AppBar(
         title: const Text('位置指引'),
         actions: <Widget>[
-          IconButton(
-            icon: const Icon(Icons.volume_up_outlined),
+          AppIconButton(
+            icon: Icons.volume_up_outlined,
             tooltip: '重复播报',
-            onPressed: _ordered.isEmpty ? null : _speakAll,
+            isDisabled: _ordered.isEmpty,
+            onPressedAsync: _speakAll,
           ),
         ],
       ),
@@ -335,19 +337,14 @@ class _LocationScreenState extends ConsumerState<LocationScreen> {
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-          child: FilledButton.icon(
-            onPressed: _ordered.isEmpty ? null : _speakAll,
-            icon: _speaking
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : const Icon(Icons.replay),
-            label: Text(_speaking ? '播报中…' : '重复播报'),
+          child: AppButton(
+            label: _speaking ? '播报中…' : '重复播报',
+            icon: Icons.replay,
+            isDisabled: _ordered.isEmpty,
+            // 播报期间按钮内置转圈（原自定义 CircularProgressIndicator 由
+            // AppButton 的加载态提供，语义等价）。
+            isLoading: _speaking,
+            onPressedAsync: _speakAll,
           ),
         ),
       ),

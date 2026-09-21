@@ -17,6 +17,7 @@ import '../services/model_manifest_service.dart';
 import '../services/offline_asr_service.dart';
 import '../services/permission_service.dart';
 import '../services/voice_service.dart';
+import '../widgets/app_button.dart';
 import 'download_consent_flow.dart';
 
 /// 首次使用语音引导（**全程语音引导，无需阅读**）。
@@ -83,9 +84,12 @@ class _FirstRunGuideScreenState extends ConsumerState<FirstRunGuideScreen> {
         automaticallyImplyLeading: false,
         title: Text('引导 ${_kSteps[_step]}（${_step + 1}/5）'),
         actions: <Widget>[
-          TextButton(
-            onPressed: _skipGuide,
-            child: const Text('跳过'),
+          // 统一按钮：48dp 热区 + 点击日志 + 防重复点击（异步执行中吞掉连点）。
+          AppButton.compact(
+            label: '跳过',
+            logName: '跳过引导',
+            variant: AppButtonVariant.text,
+            onPressedAsync: _skipGuide,
           ),
         ],
       ),
@@ -156,34 +160,35 @@ class _FirstRunGuideScreenState extends ConsumerState<FirstRunGuideScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          FilledButton.icon(
-            onPressed: () => _next(),
-            icon: const Icon(Icons.arrow_forward),
-            label: const Text('下一步（自动分析）'),
+          AppButton(
+            label: '下一步（自动分析）',
+            icon: Icons.arrow_forward,
+            onPressedAsync: () => _next(),
           ),
         ] else ...<Widget>[
-          FilledButton.icon(
-            onPressed: _captureFullBody,
-            icon: _capturing
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.camera_alt_outlined),
-            label: Text(_capturing ? '打开相机…' : '拍照'),
+          AppButton(
+            label: _capturing ? '打开相机…' : '拍照',
+            logName: '拍摄全身照',
+            icon: Icons.camera_alt_outlined,
+            isLoading: _capturing,
+            onPressedAsync: _captureFullBody,
           ),
           const SizedBox(height: 8),
           // 兜底：无相机 / 相机权限被拒时，可从相册选择。
-          TextButton.icon(
-            onPressed: _capturing ? null : _pickFullBodyFromGallery,
-            icon: const Icon(Icons.photo_library_outlined, size: 18),
-            label: const Text('从相册选择'),
+          AppButton(
+            label: '从相册选择',
+            icon: Icons.photo_library_outlined,
+            variant: AppButtonVariant.text,
+            // 原实现为 onPressed: null（静默禁用）；改 isDisabled 保留回调，
+            // 点击会落到 ui.tap 日志而不是毫无反馈。
+            isDisabled: _capturing,
+            onPressedAsync: _pickFullBodyFromGallery,
           ),
           const SizedBox(height: 4),
-          TextButton(
+          AppButton(
+            label: '跳过拍照，使用默认身材',
+            variant: AppButtonVariant.text,
             onPressed: _skipPhoto,
-            child: const Text('跳过拍照，使用默认身材'),
           ),
           Text(
             '也可以直接退出引导（右上角「跳过」）',
@@ -236,10 +241,10 @@ class _FirstRunGuideScreenState extends ConsumerState<FirstRunGuideScreen> {
           ),
         ),
         const SizedBox(height: 16),
-        FilledButton.icon(
-          onPressed: _next,
-          icon: const Icon(Icons.check),
-          label: const Text('完成设置'),
+        AppButton(
+          label: '完成设置',
+          icon: Icons.check,
+          onPressedAsync: _next,
         ),
       ],
     );
@@ -262,10 +267,10 @@ class _FirstRunGuideScreenState extends ConsumerState<FirstRunGuideScreen> {
         Text(body, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
         if (_step == 0) ...<Widget>[
           const SizedBox(height: 20),
-          FilledButton.icon(
-            onPressed: () => _next(),
-            icon: const Icon(Icons.arrow_forward),
-            label: const Text('开始'),
+          AppButton(
+            label: '开始',
+            icon: Icons.arrow_forward,
+            onPressedAsync: () => _next(),
           ),
         ],
       ],
@@ -386,14 +391,15 @@ class _FirstRunGuideScreenState extends ConsumerState<FirstRunGuideScreen> {
           },
         ),
         const SizedBox(height: 16),
-        FilledButton.icon(
-          onPressed: _next,
-          icon: const Icon(Icons.arrow_forward),
-          label: const Text('下一步'),
+        AppButton(
+          label: '下一步',
+          icon: Icons.arrow_forward,
+          onPressedAsync: _next,
         ),
-        TextButton(
+        AppButton(
+          label: '跳过（使用默认 165/55）',
+          variant: AppButtonVariant.text,
           onPressed: _skipHeightWeight,
-          child: const Text('跳过（使用默认 165/55）'),
         ),
       ],
     );
@@ -445,16 +451,19 @@ class _FirstRunGuideScreenState extends ConsumerState<FirstRunGuideScreen> {
         content: const Text('语音功能需要麦克风权限才能聆听。'
             '请在系统设置中开启「StyleMe」的麦克风权限后重试。'),
         actions: <Widget>[
-          TextButton(
+          AppButton.compact(
+            label: '取消',
+            logName: '关闭麦克风权限弹窗',
+            variant: AppButtonVariant.text,
             onPressed: () => Navigator.pop(c),
-            child: const Text('取消'),
           ),
-          FilledButton(
+          AppButton.compact(
+            label: '去设置',
+            logName: '去设置（麦克风权限）',
             onPressed: () {
               Navigator.pop(c);
               PermissionService.instance.openSettings();
             },
-            child: const Text('去设置'),
           ),
         ],
       ),
@@ -716,13 +725,14 @@ class _FirstRunGuideScreenState extends ConsumerState<FirstRunGuideScreen> {
           '记录衣服与查看衣橱都不受影响。',
         ),
         actions: <Widget>[
-          TextButton(
+          AppButton.compact(
+            label: '稍后下载',
+            variant: AppButtonVariant.text,
             onPressed: () => Navigator.pop(c, false),
-            child: const Text('稍后下载'),
           ),
-          FilledButton(
+          AppButton.compact(
+            label: '立即下载',
             onPressed: () => Navigator.pop(c, true),
-            child: const Text('立即下载'),
           ),
         ],
       ),

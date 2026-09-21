@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../models/storage_furniture.dart';
 import '../providers/storage_provider.dart';
+import 'app_button.dart';
 import 'zone_highlight_overlay.dart';
 
 /// 批量移动目标选择器（底部弹层，图片版家具/分区选择）。
@@ -65,19 +66,14 @@ class _StorageZonePickerSheetState extends ConsumerState<StorageZonePickerSheet>
             const SizedBox(height: 12),
             Expanded(child: _buildBody(theme, furniture, list)),
             const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: _picked == null
-                    ? null
-                    : () => Navigator.of(context).pop(_result()),
-                icon: const Icon(Icons.drive_file_move_outlined),
-                label: Text(
-                  _picked == null
-                      ? '请选择分区'
-                      : '移动到「${_targetLabel()}」',
-                ),
-              ),
+            AppButton(
+              label: _picked == null
+                  ? '请选择分区'
+                  : '移动到「${_targetLabel()}」',
+              icon: Icons.drive_file_move_outlined,
+              expand: true,
+              isDisabled: _picked == null,
+              onPressed: () => Navigator.of(context).pop(_result()),
             ),
           ],
         ),
@@ -108,12 +104,13 @@ class _StorageZonePickerSheetState extends ConsumerState<StorageZonePickerSheet>
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 12),
-            FilledButton.tonal(
+            AppButton(
+              label: '去添加家具',
+              variant: AppButtonVariant.tonal,
               onPressed: () {
                 Navigator.of(context).pop();
                 context.push('/storage');
               },
-              child: const Text('去添加家具'),
             ),
           ],
         ),

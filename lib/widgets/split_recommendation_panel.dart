@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/responsive.dart';
 import '../models/outfit.dart';
 import '../models/wardrobe_item.dart';
+import 'app_button.dart';
 import 'outfit_preview_card.dart';
 
 /// 大屏（平板 / 横屏 / 试衣镜）推荐结果**左右分栏**面板。
@@ -103,15 +104,18 @@ class _SplitRecommendationPanelState extends State<SplitRecommendationPanel> {
                 children: <Widget>[
                   Text('为你搭配', style: theme.textTheme.titleSmall),
                   const Spacer(),
-                  TextButton.icon(
+                  // 两个按钮紧邻并排 → compact（40dp），避免 48dp 命中框互相吞点击。
+                  AppButton.compact(
+                    label: '满意',
+                    icon: Icons.check_circle_outline,
+                    variant: AppButtonVariant.text,
                     onPressed: widget.onSatisfied,
-                    icon: const Icon(Icons.check_circle_outline, size: 18),
-                    label: const Text('满意'),
                   ),
-                  TextButton.icon(
+                  AppButton.compact(
+                    label: '换一套',
+                    icon: Icons.refresh,
+                    variant: AppButtonVariant.text,
                     onPressed: widget.onRefresh,
-                    icon: const Icon(Icons.refresh, size: 18),
-                    label: const Text('换一套'),
                   ),
                 ],
               ),

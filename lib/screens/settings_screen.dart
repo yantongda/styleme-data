@@ -20,6 +20,8 @@ import '../services/product_catalog_service.dart';
 import '../services/lora_training_service.dart';
 import '../services/trend_download_service.dart';
 import '../services/voice_pack_service.dart';
+import '../utils/error_feedback.dart';
+import '../widgets/app_button.dart';
 import '../widgets/section_card.dart';
 
 /// 设置页：性能模式选择 + 设备信息 + 降级状态总览。
@@ -213,7 +215,9 @@ class SettingsScreen extends ConsumerWidget {
                 },
               ),
               // 长按版本号：开发模式模型路径配置（隐藏入口）。
-              GestureDetector(
+              AppTapArea(
+                semanticLabel: '开发模型路径（长按配置）',
+                logName: '长按开发模型路径',
                 onLongPress: () => _showDevModelPathDialog(context),
                 child: const _InfoRow('开发模型路径', '长按此处配置'),
               ),
@@ -461,30 +465,33 @@ class SettingsScreen extends ConsumerWidget {
         Row(
           children: <Widget>[
             Expanded(
-              child: FilledButton.icon(
-                onPressed: p.isTraining || p.sampleCount < 2
-                    ? null
-                    : () => PersonalizationService.instance.trainNow(),
-                icon: p.isTraining
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.psychology_outlined),
-                label: Text(p.isTraining ? '学习中…' : '立即学习'),
+              child: AppButton(
+                label: p.isTraining ? '学习中…' : '立即学习',
+                logName: '立即学习',
+                icon: Icons.psychology_outlined,
+                isLoading: p.isTraining,
+                isDisabled: p.isTraining || p.sampleCount < 2,
+                onPressedAsync: () => runGuarded(
+                  ref.context,
+                  () => PersonalizationService.instance.trainNow(),
+                  tag: 'error',
+                  failureMessage: '学习失败，请稍后重试',
+                ),
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: theme.colorScheme.error,
+              child: AppButton(
+                label: '重置',
+                logName: '重置个性化',
+                icon: Icons.restart_alt,
+                variant: AppButtonVariant.danger,
+                onPressedAsync: () => runGuarded(
+                  ref.context,
+                  () => _confirmResetPersonalization(ref.context),
+                  tag: 'error',
+                  failureMessage: '重置个性化失败，请稍后重试',
                 ),
-                onPressed: () =>
-                    _confirmResetPersonalization(ref.context),
-                icon: const Icon(Icons.restart_alt),
-                label: const Text('重置'),
               ),
             ),
           ],
@@ -521,21 +528,31 @@ class SettingsScreen extends ConsumerWidget {
           Row(
             children: <Widget>[
               Expanded(
-                child: FilledButton.icon(
-                  onPressed: () => _reloadLlm(context),
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('重新加载模型'),
+                child: AppButton(
+                  label: '重新加载模型',
+                  logName: '重新加载模型',
+                  icon: Icons.refresh,
+                  onPressedAsync: () => runGuarded(
+                    context,
+                    () => _reloadLlm(context),
+                    tag: 'error',
+                    failureMessage: '重新加载模型失败，请检查模型文件',
+                  ),
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: theme.colorScheme.error,
+                child: AppButton(
+                  label: '清除模型缓存',
+                  logName: '清除模型缓存',
+                  icon: Icons.cleaning_services_outlined,
+                  variant: AppButtonVariant.danger,
+                  onPressedAsync: () => runGuarded(
+                    context,
+                    () => _clearModelCache(context),
+                    tag: 'error',
+                    failureMessage: '清除模型缓存失败，请稍后重试',
                   ),
-                  onPressed: () => _clearModelCache(context),
-                  icon: const Icon(Icons.cleaning_services_outlined),
-                  label: const Text('清除模型缓存'),
                 ),
               ),
             ],
@@ -567,16 +584,17 @@ class SettingsScreen extends ConsumerWidget {
         content: const Text('将卸载已加载的 LLM 并清除开发模型路径覆盖，'
             '恢复到预置默认路径。模型文件本身不会被删除。'),
         actions: <Widget>[
-          TextButton(
+          AppButton.compact(
+            label: '取消',
+            logName: '取消清除模型缓存',
+            variant: AppButtonVariant.text,
             onPressed: () => Navigator.pop(c, false),
-            child: const Text('取消'),
           ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(c).colorScheme.error,
-            ),
+          AppButton.compact(
+            label: '清除',
+            logName: '确认清除模型缓存',
+            variant: AppButtonVariant.danger,
             onPressed: () => Navigator.pop(c, true),
-            child: const Text('清除'),
           ),
         ],
       ),
@@ -600,16 +618,17 @@ class SettingsScreen extends ConsumerWidget {
         content: const Text('将清空全部反馈样本与已训练模型，推荐恢复默认排序。'
             '此操作不可恢复。'),
         actions: <Widget>[
-          TextButton(
+          AppButton.compact(
+            label: '取消',
+            logName: '取消重置个性化',
+            variant: AppButtonVariant.text,
             onPressed: () => Navigator.pop(c, false),
-            child: const Text('取消'),
           ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(c).colorScheme.error,
-            ),
+          AppButton.compact(
+            label: '重置',
+            logName: '确认重置个性化',
+            variant: AppButtonVariant.danger,
             onPressed: () => Navigator.pop(c, true),
-            child: const Text('重置'),
           ),
         ],
       ),
@@ -699,27 +718,35 @@ class _VoiceprintEnrollCardState extends ConsumerState<_VoiceprintEnrollCard> {
           ),
         ],
         if (!enrolled)
-          FilledButton.icon(
-            onPressed: _busy ? null : _enroll,
-            icon: const Icon(Icons.fingerprint),
-            label: Text(_busy ? '录入中…' : '录入声纹（说一句口令）'),
+          AppButton(
+            label: _busy ? '录入中…' : '录入声纹（说一句口令）',
+            logName: '录入声纹',
+            icon: Icons.fingerprint,
+            isLoading: _busy,
+            onPressedAsync: _enroll,
           )
         else ...<Widget>[
           Row(
             children: <Widget>[
               Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _busy ? null : _verify,
-                  icon: const Icon(Icons.verified_user_outlined),
-                  label: const Text('验证'),
+                child: AppButton(
+                  label: '验证',
+                  logName: '验证声纹',
+                  icon: Icons.verified_user_outlined,
+                  variant: AppButtonVariant.outlined,
+                  isLoading: _busy,
+                  onPressedAsync: _verify,
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _busy ? null : _clear,
-                  icon: const Icon(Icons.delete_outline),
-                  label: const Text('清除'),
+                child: AppButton(
+                  label: '清除',
+                  logName: '清除声纹',
+                  icon: Icons.delete_outline,
+                  variant: AppButtonVariant.danger,
+                  isLoading: _busy,
+                  onPressedAsync: _clear,
                 ),
               ),
             ],
@@ -886,13 +913,18 @@ class _VoiceprintEnrollDialogState
       ),
       actions: <Widget>[
         // 未注册就关闭：下次开启声纹锁时再次提示。
-        TextButton(
-          onPressed: _busy ? null : () => Navigator.of(context).pop(false),
-          child: Text(done ? '关闭' : '取消（未注册）'),
+        AppButton.compact(
+          label: done ? '关闭' : '取消（未注册）',
+          logName: '关闭声纹录入',
+          variant: AppButtonVariant.text,
+          isDisabled: _busy,
+          onPressed: () => Navigator.of(context).pop(false),
         ),
-        FilledButton(
-          onPressed: done ? () => Navigator.of(context).pop(true) : null,
-          child: const Text('完成注册'),
+        AppButton.compact(
+          label: '完成注册',
+          logName: '完成注册声纹',
+          isDisabled: !done,
+          onPressed: () => Navigator.of(context).pop(true),
         ),
       ],
     );
@@ -1106,13 +1138,16 @@ class _LoraCardState extends ConsumerState<_LoraCard> {
           ],
         ),
         actions: <Widget>[
-          TextButton(
+          AppButton.compact(
+            label: '取消',
+            logName: '取消导入适配器',
+            variant: AppButtonVariant.text,
             onPressed: () => Navigator.pop(c),
-            child: const Text('取消'),
           ),
-          FilledButton(
+          AppButton.compact(
+            label: '导入',
+            logName: '确认导入适配器',
             onPressed: () => Navigator.pop(c, ctrl.text.trim()),
-            child: const Text('导入'),
           ),
         ],
       ),
@@ -1169,34 +1204,37 @@ class _LoraCardState extends ConsumerState<_LoraCard> {
         Row(
           children: <Widget>[
             Expanded(
-              child: OutlinedButton.icon(
-                onPressed: _busy ? null : _export,
-                icon: const Icon(Icons.file_download_outlined),
-                label: const Text('导出训练数据'),
+              child: AppButton(
+                label: '导出训练数据',
+                logName: '导出训练数据',
+                icon: Icons.file_download_outlined,
+                variant: AppButtonVariant.outlined,
+                isLoading: _busy,
+                onPressedAsync: _export,
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: FilledButton.icon(
-                onPressed: _busy ? null : _import,
-                icon: const Icon(Icons.file_upload_outlined),
-                label: const Text('导入适配器'),
+              child: AppButton(
+                label: '导入适配器',
+                logName: '导入适配器',
+                icon: Icons.file_upload_outlined,
+                isLoading: _busy,
+                onPressedAsync: _import,
               ),
             ),
           ],
         ),
         if (_adapterPath != null) ...<Widget>[
           const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: theme.colorScheme.error,
-              ),
-              onPressed: _busy ? null : _clear,
-              icon: const Icon(Icons.delete_outline),
-              label: const Text('清除适配器'),
-            ),
+          AppButton(
+            label: '清除适配器',
+            logName: '清除适配器',
+            icon: Icons.delete_outline,
+            variant: AppButtonVariant.danger,
+            expand: true,
+            isLoading: _busy,
+            onPressedAsync: _clear,
           ),
         ],
         const SizedBox(height: 8),
@@ -1276,13 +1314,16 @@ class _TrendCardState extends ConsumerState<_TrendCard> {
             '信息；不开启则完全零网络。趋势数据仅保存在本机。',
           ),
           actions: <Widget>[
-            TextButton(
+            AppButton.compact(
+              label: '取消',
+              logName: '取消开启趋势数据',
+              variant: AppButtonVariant.text,
               onPressed: () => Navigator.pop(c, false),
-              child: const Text('取消'),
             ),
-            FilledButton(
+            AppButton.compact(
+              label: '同意并开启',
+              logName: '同意并开启趋势数据',
               onPressed: () => Navigator.pop(c, true),
-              child: const Text('同意并开启'),
             ),
           ],
         ),
@@ -1360,9 +1401,11 @@ class _TrendCardState extends ConsumerState<_TrendCard> {
                 ),
         ),
         actions: <Widget>[
-          TextButton(
+          AppButton.compact(
+            label: '关闭',
+            logName: '关闭趋势列表',
+            variant: AppButtonVariant.text,
             onPressed: () => Navigator.pop(c),
-            child: const Text('关闭'),
           ),
         ],
       ),
@@ -1404,24 +1447,23 @@ class _TrendCardState extends ConsumerState<_TrendCard> {
           Row(
             children: <Widget>[
               Expanded(
-                child: FilledButton.icon(
-                  onPressed: _updating ? null : _updateNow,
-                  icon: _updating
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.cloud_download_outlined),
-                  label: Text(_updating ? '更新中…' : '立即更新'),
+                child: AppButton(
+                  label: _updating ? '更新中…' : '立即更新',
+                  logName: '立即更新趋势',
+                  icon: Icons.cloud_download_outlined,
+                  isLoading: _updating,
+                  onPressedAsync: _updateNow,
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _itemCount == 0 ? null : _showLocal,
-                  icon: const Icon(Icons.visibility_outlined),
-                  label: const Text('查看'),
+                child: AppButton(
+                  label: '查看',
+                  logName: '查看已下载趋势',
+                  icon: Icons.visibility_outlined,
+                  variant: AppButtonVariant.outlined,
+                  isDisabled: _itemCount == 0,
+                  onPressedAsync: _showLocal,
                 ),
               ),
             ],
@@ -1512,16 +1554,19 @@ class _EcommerceCardState extends ConsumerState<_EcommerceCard> {
         builder: (BuildContext c) => AlertDialog(
           title: const Text('开启电商推荐'),
           content: const Text(kEcommercePrivacyNotice),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(c, true),
-              child: const Text('同意并开启'),
-            ),
-          ],
+        actions: <Widget>[
+          AppButton.compact(
+            label: '取消',
+            logName: '取消开启电商推荐',
+            variant: AppButtonVariant.text,
+            onPressed: () => Navigator.pop(c, false),
+          ),
+          AppButton.compact(
+            label: '同意并开启',
+            logName: '同意并开启电商推荐',
+            onPressed: () => Navigator.pop(c, true),
+          ),
+        ],
         ),
       );
       if (agreed != true || !mounted) return;
@@ -1547,21 +1592,24 @@ class _EcommerceCardState extends ConsumerState<_EcommerceCard> {
           '（可随时清除或重新开启后续报）。\n\n是否同时清除已下载的商品数据？',
         ),
         actions: <Widget>[
-          TextButton(
+          AppButton.compact(
+            label: '取消',
+            logName: '取消关闭电商推荐',
+            variant: AppButtonVariant.text,
             onPressed: () => Navigator.pop(c, null),
-            child: const Text('取消'),
           ),
-          TextButton(
+          AppButton.compact(
             // 默认不清除：仅停止使用。
+            label: '保留数据',
+            logName: '关闭电商推荐并保留数据',
+            variant: AppButtonVariant.text,
             onPressed: () => Navigator.pop(c, false),
-            child: const Text('保留数据'),
           ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(c).colorScheme.error,
-            ),
+          AppButton.compact(
+            label: '清除数据',
+            logName: '关闭电商推荐并清除数据',
+            variant: AppButtonVariant.danger,
             onPressed: () => Navigator.pop(c, true),
-            child: const Text('清除数据'),
           ),
         ],
       ),
@@ -1641,25 +1689,24 @@ class _EcommerceCardState extends ConsumerState<_EcommerceCard> {
           Row(
             children: <Widget>[
               Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _productCount == 0
-                      ? null
-                      : () => _confirmClearProducts(),
-                  icon: const Icon(Icons.delete_outline),
-                  label: const Text('清除商品数据'),
+                child: AppButton(
+                  label: '清除商品数据',
+                  logName: '清除商品数据',
+                  icon: Icons.delete_outline,
+                  variant: AppButtonVariant.danger,
+                  isDisabled: _productCount == 0,
+                  onPressedAsync: _confirmClearProducts,
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: theme.colorScheme.error,
-                  ),
-                  onPressed: _pendingCount == 0
-                      ? null
-                      : () => _confirmClearEvents(),
-                  icon: const Icon(Icons.cleaning_services_outlined),
-                  label: const Text('清除统计记录'),
+                child: AppButton(
+                  label: '清除统计记录',
+                  logName: '清除统计记录',
+                  icon: Icons.cleaning_services_outlined,
+                  variant: AppButtonVariant.danger,
+                  isDisabled: _pendingCount == 0,
+                  onPressedAsync: _confirmClearEvents,
                 ),
               ),
             ],
@@ -1730,16 +1777,17 @@ class _EcommerceCardState extends ConsumerState<_EcommerceCard> {
         content: const Text('将清空已下载的商品数据；品牌与品类偏好保留，'
             '重新开启或刷新后按偏好重新下载。'),
         actions: <Widget>[
-          TextButton(
+          AppButton.compact(
+            label: '取消',
+            logName: '取消清除商品数据',
+            variant: AppButtonVariant.text,
             onPressed: () => Navigator.pop(c, false),
-            child: const Text('取消'),
           ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(c).colorScheme.error,
-            ),
+          AppButton.compact(
+            label: '清除',
+            logName: '确认清除商品数据',
+            variant: AppButtonVariant.danger,
             onPressed: () => Navigator.pop(c, true),
-            child: const Text('清除'),
           ),
         ],
       ),
@@ -1763,16 +1811,17 @@ class _EcommerceCardState extends ConsumerState<_EcommerceCard> {
         content: const Text('将清空全部展示/点击/跳转事件记录（含未上报的）。'
             '此操作不可恢复。'),
         actions: <Widget>[
-          TextButton(
+          AppButton.compact(
+            label: '取消',
+            logName: '取消清除统计记录',
+            variant: AppButtonVariant.text,
             onPressed: () => Navigator.pop(c, false),
-            child: const Text('取消'),
           ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(c).colorScheme.error,
-            ),
+          AppButton.compact(
+            label: '清除',
+            logName: '确认清除统计记录',
+            variant: AppButtonVariant.danger,
             onPressed: () => Navigator.pop(c, true),
-            child: const Text('清除'),
           ),
         ],
       ),
@@ -1822,9 +1871,11 @@ Future<void> _showTextAssetDialog(
         ),
       ),
       actions: <Widget>[
-        TextButton(
+        AppButton.compact(
+          label: '关闭',
+          logName: '关闭文本弹窗',
+          variant: AppButtonVariant.text,
           onPressed: () => Navigator.pop(c),
-          child: const Text('关闭'),
         ),
       ],
     ),
@@ -1881,17 +1932,22 @@ Future<void> _showDevModelPathDialog(BuildContext context) async {
         ],
       ),
       actions: <Widget>[
-        TextButton(
+        AppButton.compact(
+          label: '清除',
+          logName: '清除开发模型路径',
+          variant: AppButtonVariant.text,
           onPressed: () => Navigator.pop(c, 'clear'),
-          child: const Text('清除'),
         ),
-        TextButton(
+        AppButton.compact(
+          label: '取消',
+          logName: '取消开发模型路径',
+          variant: AppButtonVariant.text,
           onPressed: () => Navigator.pop(c),
-          child: const Text('取消'),
         ),
-        FilledButton(
+        AppButton.compact(
+          label: '保存',
+          logName: '保存开发模型路径',
           onPressed: () => Navigator.pop(c, controller.text.trim()),
-          child: const Text('保存'),
         ),
       ],
     ),

@@ -13,6 +13,7 @@ import '../models/storage_furniture.dart';
 import '../providers/storage_provider.dart';
 import '../services/permission_service.dart';
 import '../services/zone_detection_service.dart';
+import '../widgets/app_button.dart';
 import '../widgets/zone_highlight_overlay.dart';
 
 /// 分区标注页：在照片上叠加分区线（可拖拽调整 / 手动增删），
@@ -302,20 +303,24 @@ class _ZoneAnnotationScreenState extends ConsumerState<ZoneAnnotationScreen> {
               ],
             ),
             actions: <Widget>[
-              TextButton(
+              AppButton.compact(
+                label: '删除分区',
+                variant: AppButtonVariant.danger,
                 onPressed: () {
                   _deleteZone(z);
                   Navigator.of(dialogContext).pop(false);
                 },
-                child: const Text('删除分区'),
               ),
-              TextButton(
+              AppButton.compact(
+                label: '取消',
+                logName: '取消编辑分区',
+                variant: AppButtonVariant.text,
                 onPressed: () => Navigator.of(dialogContext).pop(false),
-                child: const Text('取消'),
               ),
-              FilledButton(
+              AppButton.compact(
+                label: '保存',
+                logName: '保存分区编辑',
                 onPressed: () => Navigator.of(dialogContext).pop(true),
-                child: const Text('保存'),
               ),
             ],
           );
@@ -428,15 +433,18 @@ class _ZoneAnnotationScreenState extends ConsumerState<ZoneAnnotationScreen> {
       appBar: AppBar(
         title: Text('标注分区 · ${widget.furniture.name}'),
         actions: <Widget>[
-          IconButton(
-            icon: const Icon(Icons.photo_camera_outlined),
+          // 顶部小图标按钮 → AppIconButton：48dp 圆形热区 + 日志 + 防重复点击。
+          AppIconButton(
+            icon: Icons.photo_camera_outlined,
             tooltip: '更换照片',
-            onPressed: _retakePhoto,
+            onPressedAsync: _retakePhoto,
           ),
-          IconButton(
-            icon: const Icon(Icons.auto_awesome_outlined),
+          AppIconButton(
+            icon: Icons.auto_awesome_outlined,
             tooltip: '重新自动检测',
-            onPressed: widget.furniture.photoPath.isEmpty ? null : _detect,
+            // 原 onPressed: null（无照片时静默）→ isDisabled 保留回调，点击有日志。
+            isDisabled: widget.furniture.photoPath.isEmpty,
+            onPressedAsync: _detect,
           ),
         ],
       ),
@@ -447,36 +455,34 @@ class _ZoneAnnotationScreenState extends ConsumerState<ZoneAnnotationScreen> {
           child: Row(
             children: <Widget>[
               Expanded(
-                child: OutlinedButton.icon(
+                child: AppButton.compact(
+                  label: '加横线',
+                  icon: Icons.horizontal_rule,
+                  variant: AppButtonVariant.outlined,
+                  expand: true,
                   onPressed: _addHorizontalLine,
-                  icon: const Icon(Icons.horizontal_rule, size: 18),
-                  label: const Text('加横线'),
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: OutlinedButton.icon(
+                child: AppButton.compact(
+                  label: '加竖线',
+                  icon: Icons.vertical_align_center,
+                  variant: AppButtonVariant.outlined,
+                  expand: true,
                   onPressed: _addVerticalLine,
-                  icon: const Icon(Icons.vertical_align_center, size: 18),
-                  label: const Text('加竖线'),
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
                 flex: 2,
-                child: FilledButton.icon(
-                  onPressed: _detecting ? null : _save,
-                  icon: _detecting
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Icon(Icons.check, size: 18),
-                  label: Text(_detecting ? '检测中…' : '保存分区'),
+                child: AppButton.compact(
+                  label: _detecting ? '检测中…' : '保存分区',
+                  logName: '保存分区',
+                  icon: Icons.check,
+                  isLoading: _detecting,
+                  expand: true,
+                  onPressedAsync: _save,
                 ),
               ),
             ],
@@ -497,10 +503,10 @@ class _ZoneAnnotationScreenState extends ConsumerState<ZoneAnnotationScreen> {
             const SizedBox(height: 12),
             const Text('请先拍摄家具照片'),
             const SizedBox(height: 8),
-            FilledButton.icon(
-              onPressed: _retakePhoto,
-              icon: const Icon(Icons.photo_camera_outlined),
-              label: const Text('拍摄照片'),
+            AppButton(
+              label: '拍摄照片',
+              icon: Icons.photo_camera_outlined,
+              onPressedAsync: _retakePhoto,
             ),
           ],
         ),

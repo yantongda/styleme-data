@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/standard_library.dart';
+import 'app_button.dart';
 
 /// 标准示例搭配横滑预览（用于衣橱空态/冷启动示例内容）。
 ///
@@ -111,8 +112,10 @@ class _DemoCard extends StatelessWidget {
               padding: const EdgeInsets.all(8),
               child: Image.asset(bundlePath, fit: BoxFit.contain),
             ),
-            IconButton(
-              icon: const Icon(Icons.close, color: Colors.white),
+            AppIconButton(
+              icon: Icons.close,
+              tooltip: '关闭',
+              color: Colors.white,
               onPressed: () => Navigator.pop(c),
             ),
             Positioned(

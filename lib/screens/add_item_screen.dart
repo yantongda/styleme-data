@@ -23,8 +23,11 @@ import '../services/garment_keypoints.dart';
 import '../services/garment_standardizer.dart';
 import '../services/image_recognition_service.dart';
 import '../services/offline_asr_service.dart';
-import '../services/permission_service.dart';
+import '../services/permission_helper.dart';
 import '../services/piper_tts_service.dart';
+import '../utils/app_log.dart';
+import '../utils/error_feedback.dart';
+import '../widgets/app_button.dart';
 import '../widgets/section_card.dart';
 import '../widgets/storage_photo_zone_picker.dart';
 
@@ -384,21 +387,38 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
   // -------------------- 图片 --------------------
 
   Future<void> _pickImage(ImageSource source) async {
-    // 相机：先请求权限；相册：image_picker 走系统选择器（Android 13+ Photo
-    // Picker / 低版本系统 Intent），无需额外运行时权限。
+    AppLog.i('ui.tap', '选择图片 source=${source.name}');
+    // 相机：先请求权限（统一走 PermissionHelper：区分「拒绝」与「永久拒绝」，
+    // 后者必须引导去系统设置；插件不可用时不阻断流程，交由后续调用暴露）；
+    // 相册：image_picker 走系统选择器（Android 13+ Photo Picker / 低版本系统
+    // Intent），无需额外运行时权限。
     if (source == ImageSource.camera) {
-      final bool granted = await PermissionService.instance.requestCamera();
+      final bool granted = await PermissionHelper.instance.ensure(
+        context,
+        AppPermission.camera,
+        showGuideOnDenied: false,
+      );
       if (!granted) {
+        AppLog.w('permission', '相机权限未授予 → 不启动拍照');
         if (mounted) await _showPermissionDeniedDialog();
         return;
       }
     }
 
-    final XFile? xfile = await ImagePicker().pickImage(
-      source: source,
-      maxWidth: 1600,
-      imageQuality: 85,
-    );
+    XFile? xfile;
+    try {
+      xfile = await ImagePicker().pickImage(
+        source: source,
+        maxWidth: 1600,
+        imageQuality: 85,
+      );
+    } catch (e, st) {
+      AppLog.e('error', '调用系统图片选择器失败', e, st);
+      if (mounted) {
+        showAppSnackBar(context, friendlyError(e));
+      }
+      return;
+    }
     if (xfile == null || !mounted) return;
     await _processImage(File(xfile.path));
   }
@@ -551,13 +571,14 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
         content: Text('这张照片与「$matchedName」非常相似（相似度≥95%），'
             '是否就是同一件？'),
         actions: <Widget>[
-          TextButton(
+          AppButton.compact(
+            label: '不是，继续录入',
+            variant: AppButtonVariant.text,
             onPressed: () => Navigator.pop(c, false),
-            child: const Text('不是，继续录入'),
           ),
-          FilledButton(
+          AppButton.compact(
+            label: '是同一件',
             onPressed: () => Navigator.pop(c, true),
-            child: const Text('是同一件'),
           ),
         ],
       ),
@@ -646,9 +667,11 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
           ),
         ),
         actions: <Widget>[
-          TextButton(
+          AppButton.compact(
+            label: '关闭',
+            logName: '关闭标准参考样式',
+            variant: AppButtonVariant.text,
             onPressed: () => Navigator.pop(c),
-            child: const Text('关闭'),
           ),
         ],
       ),
@@ -663,19 +686,22 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
         title: const Text('需要相机权限'),
         content: const Text('拍摄衣橱照片需要相机权限。请在系统设置中开启后重试。'),
         actions: <Widget>[
-          TextButton(
+          AppButton.compact(
+            label: '取消',
+            logName: '取消相机权限弹窗',
+            variant: AppButtonVariant.text,
             onPressed: () => Navigator.pop(c, false),
-            child: const Text('取消'),
           ),
-          FilledButton(
+          AppButton.compact(
+            label: '去设置',
+            logName: '去设置（相机权限）',
             onPressed: () => Navigator.pop(c, true),
-            child: const Text('去设置'),
           ),
         ],
       ),
     );
     if (open == true) {
-      await PermissionService.instance.openSettings();
+      await PermissionHelper.instance.openSettings();
     }
   }
 
@@ -703,9 +729,11 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
             '这里将直接从外接摄像头拍摄并录入衣橱，无需手机拍照。',
           ),
           actions: <Widget>[
-            TextButton(
+            AppButton.compact(
+              label: '知道了',
+              logName: '关闭外接摄像头说明',
+              variant: AppButtonVariant.text,
               onPressed: () => Navigator.pop(c),
-              child: const Text('知道了'),
             ),
           ],
         ),
@@ -886,19 +914,13 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
             const SizedBox(height: 16),
             _buildStorageSection(),
             const SizedBox(height: 24),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: _saving ? null : _save,
-                icon: _saving
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.check),
-                label: Text(_saving ? '保存中…' : '保存到衣橱'),
-              ),
+            AppButton(
+              label: _saving ? '保存中…' : '保存到衣橱',
+              logName: '保存到衣橱',
+              icon: Icons.check,
+              isLoading: _saving,
+              expand: true,
+              onPressedAsync: _save,
             ),
             const SizedBox(height: 24),
           ],
@@ -970,44 +992,46 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
         Row(
           children: <Widget>[
             Expanded(
-              child: OutlinedButton.icon(
-                onPressed: (_processingImage || _standardizing)
-                    ? null
-                    : () => _pickImage(ImageSource.camera),
-                icon: const Icon(Icons.camera_alt_outlined),
-                label: const Text('拍照'),
+              child: AppButton.compact(
+                label: '拍照',
+                icon: Icons.camera_alt_outlined,
+                variant: AppButtonVariant.outlined,
+                isDisabled: _processingImage || _standardizing,
+                expand: true,
+                onPressedAsync: () => _pickImage(ImageSource.camera),
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: OutlinedButton.icon(
-                onPressed: (_processingImage || _standardizing)
-                    ? null
-                    : () => _pickImage(ImageSource.gallery),
-                icon: const Icon(Icons.photo_library_outlined),
-                label: const Text('从相册选择'),
+              child: AppButton.compact(
+                label: '从相册选择',
+                icon: Icons.photo_library_outlined,
+                variant: AppButtonVariant.outlined,
+                isDisabled: _processingImage || _standardizing,
+                expand: true,
+                onPressedAsync: () => _pickImage(ImageSource.gallery),
               ),
             ),
           ],
         ),
         // 外接摄像头（试衣镜预留接口）：手机形态提示未接入。
         const SizedBox(height: 8),
-        SizedBox(
-          width: double.infinity,
-          child: OutlinedButton.icon(
-            onPressed: _processingImage ? null : _pickExternalCamera,
-            icon: const Icon(Icons.camera_indoor_outlined),
-            label: const Text('外接摄像头（试衣镜预留）'),
-          ),
+        AppButton(
+          label: '外接摄像头（试衣镜预留）',
+          icon: Icons.camera_indoor_outlined,
+          variant: AppButtonVariant.outlined,
+          isDisabled: _processingImage,
+          expand: true,
+          onPressedAsync: _pickExternalCamera,
         ),
         const SizedBox(height: 8),
-        SizedBox(
-          width: double.infinity,
-          child: OutlinedButton.icon(
-            onPressed: _showCategoryReference,
-            icon: const Icon(Icons.collections_outlined),
-            label: Text('查看标准参考样式（${categoryLabel(_category)}）'),
-          ),
+        AppButton(
+          label: '查看标准参考样式（${categoryLabel(_category)}）',
+          logName: '查看标准参考样式',
+          icon: Icons.collections_outlined,
+          variant: AppButtonVariant.outlined,
+          expand: true,
+          onPressed: _showCategoryReference,
         ),
         const SizedBox(height: 8),
         // 标准参考样式内联展示（与引导框并列，便于对照拍摄）。
@@ -1327,7 +1351,10 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
   /// 颜色色块 Chip（圆点 + 标签，选中打勾）。
   Widget _colorChip(String tag, String hex, bool selected) {
     final ThemeData theme = Theme.of(context);
-    return GestureDetector(
+    // 裸 GestureDetector 只命中 34dp 圆点本身，点下方文字没反应；
+    // AppTapArea 补 ≥48dp 热区（圆点居中，视觉不变）+ 点击日志 + 防连点。
+    return AppTapArea(
+      semanticLabel: '颜色 $tag',
       onTap: () => _toggleTag('color', tag, _selColor, isColor: true),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -1479,10 +1506,11 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
                 onFieldSubmitted: (_) => _addCustomTag(),
               ),
             ),
-            IconButton(
-              onPressed: _addCustomTag,
-              icon: const Icon(Icons.add),
+            // IconButton → AppIconButton：48dp 热区 + 点击日志 + 防重复点击。
+            AppIconButton(
+              icon: Icons.add,
               tooltip: '添加',
+              onPressed: _addCustomTag,
             ),
           ],
         ),
@@ -1520,13 +1548,14 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
               style: theme.textTheme.bodySmall,
             ),
           ),
-          IconButton(
-            onPressed: _listening ? _stopVoice : _startVoice,
-            icon: Icon(_listening ? Icons.stop_circle : Icons.mic),
+          AppIconButton(
+            icon: _listening ? Icons.stop_circle : Icons.mic,
             tooltip: _listening ? '停止' : '语音录入',
+            logName: '语音录入麦克风',
             color: _listening
                 ? theme.colorScheme.error
                 : theme.colorScheme.primary,
+            onPressed: _listening ? _stopVoice : _startVoice,
           ),
         ],
       ),
@@ -1690,7 +1719,8 @@ class _AddItemScreenState extends ConsumerState<AddItemScreen> {
           runSpacing: 10,
           children: kColorMap.entries.map((MapEntry<String, String> e) {
             final bool selected = _color == e.key;
-            return GestureDetector(
+            return AppTapArea(
+              semanticLabel: '颜色 ${e.key}',
               onTap: () => setState(() {
                 _color = e.key;
                 _colorHex = e.value;

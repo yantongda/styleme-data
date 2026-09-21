@@ -24,9 +24,17 @@ import 'screens/voice_pack_screen.dart';
 import 'screens/wardrobe_screen.dart';
 import 'screens/zone_annotation_screen.dart';
 
+/// 全站按钮的最小触控目标（Material 基线要求 ≥48dp）。
+///
+/// 与 [touchTargetSize] 不同：这里约束的是 Material Button 的 minimumSize，
+/// 作用于**全部** FilledButton / OutlinedButton / TextButton（含存量调用点），
+/// 无需逐个改 seesite。自定义组件请用 lib/widgets/app_button.dart 的 AppButton。
+const ButtonStyle _minTapTargetStyle = ButtonStyle(
+  minimumSize: WidgetStatePropertyAll<Size>(Size(48, 48)),
+);
+
 /// 应用路由配置（go_router）。
-final GoRouter _router = GoRouter(
-  // 启动页先行初始化本地加密数据库，再跳转首页。
+final GoRouter _router = GoRouter(  // 启动页先行初始化本地加密数据库，再跳转首页。
   initialLocation: '/splash',
   routes: <RouteBase>[
     GoRoute(
@@ -159,6 +167,14 @@ class StyleMeApp extends StatelessWidget {
       return ThemeData(
         useMaterial3: true,
         colorScheme: scheme,
+        // 触控目标兜底：Material 按钮的 minimumSize 默认是 64×40，视觉高只有 40dp。
+        // 这里统一提到最小 48×48，并把 tapTargetSize 保持默认（padded），
+        // 使全站**所有** Button（含尚未切换到 AppButton 的存量调用点）都满足
+        // Material 48dp 触控基线，消除「看着是按钮、边缘点不中」。
+        filledButtonTheme: const FilledButtonThemeData(style: _minTapTargetStyle),
+        outlinedButtonTheme:
+            const OutlinedButtonThemeData(style: _minTapTargetStyle),
+        textButtonTheme: const TextButtonThemeData(style: _minTapTargetStyle),
         // AppBar：去 tint 变色与阴影，回归纯表面色。
         appBarTheme: AppBarTheme(
           elevation: 0,

@@ -8,6 +8,7 @@ import '../models/user_profile.dart';
 import '../providers/user_provider.dart';
 import '../services/external_camera_service.dart';
 import '../services/mic_array_service.dart';
+import '../widgets/app_button.dart';
 import '../widgets/section_card.dart';
 
 /// 用户档案编辑界面（Material 3）。
@@ -176,10 +177,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       appBar: AppBar(
         title: const Text('我的档案'),
         actions: <Widget>[
-          FilledButton.icon(
-            onPressed: (_initialized && _dirty) ? _onSave : null,
-            icon: const Icon(Icons.save_outlined),
-            label: const Text('保存'),
+          AppButton.compact(
+            label: '保存',
+            icon: Icons.save_outlined,
+            variant: AppButtonVariant.filled,
+            // 原 `onPressed: null` 禁用 → 改 isDisabled（点击会落到 ui.tap 日志）。
+            isDisabled: !(_initialized && _dirty),
+            onPressedAsync: _onSave,
           ),
         ],
       ),
@@ -227,8 +231,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             hintText: '用于推导年龄段',
             suffixIcon: _draft.birthDate.isEmpty
                 ? const Icon(Icons.calendar_month_outlined)
-                : IconButton(
-                    icon: const Icon(Icons.clear),
+                : AppIconButton(
+                    icon: Icons.clear,
+                    tooltip: '清除生日',
                     onPressed: () {
                       setState(() {
                         _birthController.text = '';
@@ -400,13 +405,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ],
           ),
           const SizedBox(height: 24),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: (_initialized && _dirty) ? _onSave : null,
-              icon: const Icon(Icons.save_outlined),
-              label: const Text('保存到本地'),
-            ),
+          AppButton(
+            label: '保存到本地',
+            icon: Icons.save_outlined,
+            expand: true,
+            isDisabled: !(_initialized && _dirty),
+            onPressedAsync: _onSave,
           ),
           const SizedBox(height: 16),
           // 性能与兼容性设置入口。
@@ -507,9 +511,10 @@ Future<void> _showMirrorCapabilityDialog(
       title: Text(title),
       content: Text(message),
       actions: <Widget>[
-        TextButton(
+        AppButton.compact(
+          label: '知道了',
+          variant: AppButtonVariant.text,
           onPressed: () => Navigator.pop(c),
-          child: const Text('知道了'),
         ),
       ],
     ),

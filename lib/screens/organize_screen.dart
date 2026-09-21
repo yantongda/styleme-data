@@ -11,6 +11,7 @@ import '../providers/voice_provider.dart';
 import '../providers/wardrobe_provider.dart';
 import '../services/organize_service.dart';
 import '../services/temporary_location_service.dart';
+import '../widgets/app_button.dart';
 import '../widgets/voice_input_bar.dart';
 
 /// 整理页（衣橱生命周期 · 统一入口）。
@@ -126,10 +127,12 @@ class _OrganizeScreenState extends ConsumerState<OrganizeScreen> {
       appBar: AppBar(
         title: const Text('整理'),
         actions: <Widget>[
-          TextButton.icon(
-            onPressed: _returnAll,
-            icon: const Icon(Icons.checklist),
-            label: const Text('全部归位'),
+          AppButton.compact(
+            label: '全部归位',
+            icon: Icons.checklist,
+            variant: AppButtonVariant.text,
+            // 批量归位涉及多件衣物写库，异步回调期间自动禁用 + 转圈，防止连点。
+            onPressedAsync: _returnAll,
           ),
         ],
       ),
@@ -226,9 +229,10 @@ class _OrganizeScreenState extends ConsumerState<OrganizeScreen> {
         subtitle: Text(
           '状态：${statusLabel(it.status)} · 位置：${it.storagePath.isEmpty ? '未设置' : it.storagePath}',
         ),
-        trailing: FilledButton(
-          onPressed: () => _returnWorn(it),
-          child: const Text('归位'),
+        trailing: AppButton.compact(
+          label: '归位',
+          variant: AppButtonVariant.filled,
+          onPressedAsync: () => _returnWorn(it),
         ),
       ),
     );
@@ -245,17 +249,18 @@ class _OrganizeScreenState extends ConsumerState<OrganizeScreen> {
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            IconButton(
+            AppIconButton(
+              icon: Icons.schedule,
               tooltip: '延后提醒',
-              icon: const Icon(Icons.schedule),
-              onPressed: () async {
+              onPressedAsync: () async {
                 await TemporaryLocationService.instance.postpone(r);
                 _reload();
               },
             ),
-            FilledButton(
-              onPressed: () => _returnTemp(r),
-              child: const Text('归位'),
+            AppButton.compact(
+              label: '归位',
+              variant: AppButtonVariant.filled,
+              onPressedAsync: () => _returnTemp(r),
             ),
           ],
         ),
@@ -281,10 +286,10 @@ class _OrganizeScreenState extends ConsumerState<OrganizeScreen> {
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 16),
-            FilledButton.icon(
+            AppButton(
+              label: '去衣橱看看',
+              icon: Icons.checkroom,
               onPressed: () => context.push('/wardrobe'),
-              icon: const Icon(Icons.checkroom),
-              label: const Text('去衣橱看看'),
             ),
           ],
         ),

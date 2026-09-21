@@ -11,6 +11,8 @@ import '../providers/location_history_provider.dart';
 import '../providers/wardrobe_provider.dart';
 import '../services/care_knowledge.dart';
 import '../services/location_service.dart';
+import '../utils/error_feedback.dart';
+import '../widgets/app_button.dart';
 
 /// 单品详情：大图 + 全部属性标签 + 存放位置 + 穿着/洗涤次数。
 ///
@@ -48,9 +50,10 @@ class ItemDetailScreen extends ConsumerWidget {
             actions: item == null
                 ? null
                 : <Widget>[
-                    IconButton(
-                      icon: const Icon(Icons.edit_outlined),
+                    AppIconButton(
+                      icon: Icons.edit_outlined,
                       tooltip: '编辑',
+                      logName: '编辑单品',
                       onPressed: () => context.push('/edit/${item!.id}'),
                     ),
                   ],
@@ -261,10 +264,16 @@ class _DetailBody extends ConsumerWidget {
             ),
             // 归位按钮（临时位置 / 洗衣篮时显示）。
             if (inLaundry || inTemporary)
-              IconButton(
-                icon: const Icon(Icons.restore_outlined),
+              AppIconButton(
+                icon: Icons.restore_outlined,
                 tooltip: inLaundry ? '归位' : '归位（恢复原位置）',
-                onPressed: () => _restoreLocation(context, ref, theme),
+                logName: '归位单品',
+                onPressedAsync: () => runGuarded(
+                  context,
+                  () => _restoreLocation(context, ref, theme),
+                  tag: 'error',
+                  failureMessage: '归位失败，请稍后重试',
+                ),
               ),
           ],
         ),
@@ -327,27 +336,42 @@ class _DetailBody extends ConsumerWidget {
         child: Row(
           children: <Widget>[
             Expanded(
-              child: OutlinedButton.icon(
-                onPressed: () => _showTemporaryPlaceSheet(context, theme, ref),
-                icon: const Icon(Icons.park_outlined, size: 18),
-                label: const Text('临时位置'),
+              child: AppButton.compact(
+                label: '临时位置',
+                logName: '标记临时位置',
+                icon: Icons.park_outlined,
+                variant: AppButtonVariant.outlined,
+                onPressedAsync: () => runGuarded(
+                  context,
+                  () => _showTemporaryPlaceSheet(context, theme, ref),
+                  tag: 'error',
+                  failureMessage: '标记临时位置失败，请稍后重试',
+                ),
               ),
             ),
             const SizedBox(width: 8),
             Expanded(
-              child: OutlinedButton.icon(
-                onPressed: () async {
-                  await LocationService.instance.addToLaundryBasket(item);
-                  ref.invalidate(wardrobeProvider);
-                  ref.invalidate(locationHistoryProvider(item.id));
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('已放入洗衣篮，洗好说“衣服洗好了”')),
-                    );
-                  }
-                },
-                icon: const Icon(Icons.local_laundry_service_outlined, size: 18),
-                label: const Text('放入洗衣篮'),
+              child: AppButton.compact(
+                label: '放入洗衣篮',
+                logName: '放入洗衣篮',
+                icon: Icons.local_laundry_service_outlined,
+                variant: AppButtonVariant.outlined,
+                onPressedAsync: () => runGuarded(
+                  context,
+                  () async {
+                    await LocationService.instance.addToLaundryBasket(item);
+                    ref.invalidate(wardrobeProvider);
+                    ref.invalidate(locationHistoryProvider(item.id));
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                            content: Text('已放入洗衣篮，洗好说“衣服洗好了”')),
+                      );
+                    }
+                  },
+                  tag: 'error',
+                  failureMessage: '放入洗衣篮失败，请稍后重试',
+                ),
               ),
             ),
           ],
@@ -384,14 +408,16 @@ class _DetailBody extends ConsumerWidget {
           ],
         ),
         actions: <Widget>[
-          TextButton(
+          AppButton.compact(
+            label: '取消',
+            logName: '取消标记临时位置',
+            variant: AppButtonVariant.text,
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('取消'),
           ),
-          FilledButton(
-            onPressed: () =>
-                Navigator.pop(dialogContext, ctrl.text.trim()),
-            child: const Text('标记'),
+          AppButton.compact(
+            label: '标记',
+            logName: '确认标记临时位置',
+            onPressed: () => Navigator.pop(dialogContext, ctrl.text.trim()),
           ),
         ],
       ),
@@ -729,10 +755,11 @@ class _DetailBody extends ConsumerWidget {
         Icon(icon, size: 18, color: theme.colorScheme.primary),
         const SizedBox(width: 8),
         Text('$label $count 次'),
-        IconButton(
-          icon: const Icon(Icons.add_circle_outline, size: 20),
+        AppIconButton(
+          icon: Icons.add_circle_outline,
           tooltip: '$label +1',
-          visualDensity: VisualDensity.compact,
+          logName: '$label +1',
+          iconSize: 20,
           onPressed: () {
             final WardrobeItem updated = label == '穿着'
                 ? item.copyWith(wearCount: item.wearCount + 1)
@@ -750,35 +777,40 @@ class _DetailBody extends ConsumerWidget {
     return Row(
       children: <Widget>[
         Expanded(
-          child: OutlinedButton.icon(
+          child: AppButton.compact(
+            label: item.isActive ? '标记丢失' : '标记找回',
+            logName: item.isActive ? '标记丢失' : '标记找回',
+            icon: item.isActive
+                ? Icons.visibility_off_outlined
+                : Icons.visibility_outlined,
+            variant: AppButtonVariant.outlined,
             onPressed: () => ref
                 .read(wardrobeProvider.notifier)
                 .saveItem(item.copyWith(isActive: !item.isActive)),
-            icon: Icon(
-              item.isActive
-                  ? Icons.visibility_off_outlined
-                  : Icons.visibility_outlined,
-            ),
-            label: Text(item.isActive ? '标记丢失' : '标记找回'),
           ),
         ),
         const SizedBox(width: 12),
         Expanded(
-          child: FilledButton.icon(
+          child: AppButton.compact(
+            label: '编辑',
+            logName: '编辑单品',
+            icon: Icons.edit_outlined,
             onPressed: () => context.push('/edit/${item.id}'),
-            icon: const Icon(Icons.edit_outlined),
-            label: const Text('编辑'),
           ),
         ),
         const SizedBox(width: 12),
         Expanded(
-          child: OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: theme.colorScheme.error,
+          child: AppButton.compact(
+            label: '删除',
+            logName: '删除单品',
+            icon: Icons.delete_outline,
+            variant: AppButtonVariant.danger,
+            onPressedAsync: () => runGuarded(
+              context,
+              () => _confirmDelete(context, ref),
+              tag: 'error',
+              failureMessage: '删除单品失败，请稍后重试',
             ),
-            onPressed: () => _confirmDelete(context, ref),
-            icon: const Icon(Icons.delete_outline),
-            label: const Text('删除'),
           ),
         ),
       ],
@@ -786,23 +818,23 @@ class _DetailBody extends ConsumerWidget {
   }
 
   Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
-    final ThemeData theme = Theme.of(context);
     final bool? ok = await showDialog<bool>(
       context: context,
       builder: (BuildContext c) => AlertDialog(
         title: const Text('删除单品'),
         content: const Text('确定从本地衣橱删除该单品吗？相关图片也会一并删除，此操作不可恢复。'),
         actions: <Widget>[
-          TextButton(
+          AppButton.compact(
+            label: '取消',
+            logName: '取消删除单品',
+            variant: AppButtonVariant.text,
             onPressed: () => Navigator.pop(c, false),
-            child: const Text('取消'),
           ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: theme.colorScheme.error,
-            ),
+          AppButton.compact(
+            label: '删除',
+            logName: '确认删除单品',
+            variant: AppButtonVariant.danger,
             onPressed: () => Navigator.pop(c, true),
-            child: const Text('删除'),
           ),
         ],
       ),

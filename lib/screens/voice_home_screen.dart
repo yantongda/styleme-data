@@ -43,6 +43,8 @@ import '../services/voice_service.dart';
 import '../services/model_scan_service.dart';
 import '../services/pose_auto_switcher.dart';
 import '../services/shared_model_import_service.dart';
+import '../utils/app_log.dart';
+import '../widgets/app_button.dart';
 import '../widgets/outfit_preview_card.dart';
 import '../widgets/storage_zone_picker_sheet.dart';
 import '../widgets/voice_input_bar.dart';
@@ -654,6 +656,10 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
             '说「拿出来」可取回。');
         return true;
       }
+      // 交互联动加固：await 之后控件可能已卸载，先用 mounted 兜底再碰 context。
+      if (!mounted) {
+        return true;
+      }
       final (StorageFurniture, StorageZone)? target =
           await StorageZonePickerSheet.show(context, title: '取出到');
       if (target == null) {
@@ -741,6 +747,9 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
       if (furniture.isEmpty) {
         _speak('还没有添加家具照片，先去「我的家具」添加衣柜吧。');
       } else {
+        if (!mounted) {
+          return true;
+        }
         context.push('/relayout', extra: furniture.first);
       }
       return true;
@@ -1180,16 +1189,15 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
                               centerMic: true,
                             ),
                           ),
-                          IconButton(
+                          AppIconButton(
                             tooltip: _textExpanded ? '收起键盘' : '打字输入',
+                            icon: _textExpanded
+                                ? Icons.keyboard_hide
+                                : Icons.keyboard_outlined,
+                            color: theme.colorScheme.onSurfaceVariant,
+                            logName: '切换打字输入',
                             onPressed: () => setState(
                               () => _textExpanded = !_textExpanded,
-                            ),
-                            icon: Icon(
-                              _textExpanded
-                                  ? Icons.keyboard_hide
-                                  : Icons.keyboard_outlined,
-                              color: theme.colorScheme.onSurfaceVariant,
                             ),
                           ),
                           const SizedBox(width: 8),
@@ -1276,37 +1284,35 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
           child: Material(
             color: theme.colorScheme.secondaryContainer,
             borderRadius: BorderRadius.circular(12),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(12),
-              onTap: () => context.push('/organize'),
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                child: Row(
-                  children: <Widget>[
-                    Icon(Icons.inventory_2_outlined,
-                        size: 18, color: theme.colorScheme.onSecondaryContainer),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        '临时位置 · $n 件待归位',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          color: theme.colorScheme.onSecondaryContainer,
-                        ),
-                      ),
+          child: AppTapArea(
+            semanticLabel: '临时位置待归位',
+            logName: '临时位置入口',
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            onTap: () => context.push('/organize'),
+            child: Row(
+              children: <Widget>[
+                Icon(Icons.inventory_2_outlined,
+                    size: 18, color: theme.colorScheme.onSecondaryContainer),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '临时位置 · $n 件待归位',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: theme.colorScheme.onSecondaryContainer,
                     ),
-                    Icon(Icons.chevron_right,
-                        size: 18, color: theme.colorScheme.onSecondaryContainer),
-                  ],
+                  ),
                 ),
-              ),
+                Icon(Icons.chevron_right,
+                    size: 18, color: theme.colorScheme.onSecondaryContainer),
+              ],
             ),
           ),
-        );
-      },
-    );
-  }
+        ),
+      );
+    },
+  );
+}
 
   /// 本地模型发现提示条：扫描到已下载的模型文件时展示，点击即加载并生效
   /// （推荐引擎随后自动走大模型）。零网络。
@@ -1318,8 +1324,10 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
       child: Material(
         color: theme.colorScheme.secondaryContainer,
         borderRadius: BorderRadius.circular(12),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+        child: AppTapArea(
+          semanticLabel: '加载发现的模型',
+          logName: '模型发现条',
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           onTap: () {
             ScannedModelFile? target;
             for (final ScannedModelFile x in found) {
@@ -1330,58 +1338,57 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
             }
             if (target != null) _loadDiscovered(target);
           },
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Icon(Icons.file_download_done_outlined,
-                        size: 18, color: theme.colorScheme.onSecondaryContainer),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text('发现已下载的模型，点击加载',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            color: theme.colorScheme.onSecondaryContainer,
-                          )),
-                    ),
-                    const Icon(Icons.chevron_right, size: 18),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                for (final ScannedModelFile m in found)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: Text(
-                            '${m.fileName} · ${m.sizeLabel}',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSecondaryContainer,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        m.loaded
-                            ? Text('已加载',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.onSecondaryContainer,
-                                  fontWeight: FontWeight.w600,
-                                ))
-                            : TextButton(
-                                onPressed: () => _loadDiscovered(m),
-                                child: const Text('加载'),
-                              ),
-                      ],
-                    ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Icon(Icons.file_download_done_outlined,
+                      size: 18, color: theme.colorScheme.onSecondaryContainer),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text('发现已下载的模型，点击加载',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: theme.colorScheme.onSecondaryContainer,
+                        )),
                   ),
-              ],
-            ),
+                  const Icon(Icons.chevron_right, size: 18),
+                ],
+              ),
+              const SizedBox(height: 8),
+              for (final ScannedModelFile m in found)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          '${m.fileName} · ${m.sizeLabel}',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSecondaryContainer,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      m.loaded
+                          ? Text('已加载',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSecondaryContainer,
+                                fontWeight: FontWeight.w600,
+                              ))
+                          : AppButton.compact(
+                              label: '加载',
+                              logName: '加载发现的模型',
+                              variant: AppButtonVariant.text,
+                              onPressedAsync: () => _loadDiscovered(m),
+                            ),
+                    ],
+                  ),
+                ),
+            ],
           ),
         ),
       ),
@@ -1508,10 +1515,11 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
               ],
             ),
           ),
-          IconButton(
+          AppIconButton(
             tooltip: '设置（也可说“打开设置”）',
+            icon: Icons.settings_outlined,
+            logName: '打开设置',
             onPressed: () => context.push('/settings'),
-            icon: const Icon(Icons.settings_outlined),
           ),
         ],
       ),
@@ -1524,9 +1532,11 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
       future: WeatherPrefs.getWeather(),
       builder: (BuildContext context, AsyncSnapshot<String> snap) {
         final String weather = snap.data ?? WeatherPrefs.kDefaultWeather;
-        return InkWell(
-          borderRadius: BorderRadius.circular(8),
-          onTap: () => _editWeather(context, theme),
+        return AppTapArea(
+          semanticLabel: '编辑天气',
+          logName: '编辑天气',
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          onTapAsync: () => _editWeather(context, theme),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
@@ -1567,13 +1577,15 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
           ),
         ),
         actions: <Widget>[
-          TextButton(
+          AppButton.compact(
+            label: '取消',
+            variant: AppButtonVariant.text,
             onPressed: () => Navigator.pop(c),
-            child: const Text('取消'),
           ),
-          FilledButton(
+          AppButton.compact(
+            label: '保存',
+            logName: '保存天气',
             onPressed: () => Navigator.pop(c, controller.text.trim()),
-            child: const Text('保存'),
           ),
         ],
       ),
@@ -1673,60 +1685,79 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
   }
 
   /// 空态：引导用户开始说话（无需阅读说明）。
+  ///
+  /// 用 [LayoutBuilder] + [SingleChildScrollView] 兜底：快捷指令改 48dp 触控目标后
+  /// 整体变高，在小屏（如 360x640）会 RenderFlex 溢出；可滚动比溢出更安全，
+  /// 且内容过高时用户仍能滚到底部的快捷入口。
   Widget _buildEmpty(ThemeData theme) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            Icon(Icons.mic_none, size: 84, color: theme.colorScheme.primary),
-            const SizedBox(height: 24),
-            const Text(
-              '按住下方麦克风说话',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        return SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(32),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    Icon(Icons.mic_none,
+                        size: 84, color: theme.colorScheme.primary),
+                    const SizedBox(height: 24),
+                    const Text(
+                      '按住下方麦克风说话',
+                      style:
+                          TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      '例如：「今天穿什么」「帮我录入衣服」',
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      '「打开衣橱」「整理」「设置」「我的档案」',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 12),
+                    // 快捷示例：点击即模拟语音输入（不依赖 LLM，规则引擎也能处理）。
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: <Widget>[
+                        _quickPrompt(theme, '试试说：今天穿什么', '今天穿什么'),
+                        _quickPrompt(theme, '试试说：帮我录入衣服', '帮我录入衣服'),
+                        _quickPrompt(theme, '试试说：打开衣橱', '打开衣橱'),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
             ),
-            const SizedBox(height: 12),
-            Text(
-              '例如：「今天穿什么」「帮我录入衣服」',
-              style: theme.textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              '「打开衣橱」「整理」「设置」「我的档案」',
-              style: theme.textTheme.bodySmall,
-            ),
-            const SizedBox(height: 24),
-            // 快捷示例：文字本身可点击（InkWell），点击即模拟语音输入；
-            // 不依赖 LLM，规则引擎也能处理。每条均唯一、不重复。
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: <Widget>[
-                _quickPrompt(theme, '试试说：今天穿什么', '今天穿什么'),
-                _quickPrompt(theme, '试试说：帮我录入衣服', '帮我录入衣服'),
-                _quickPrompt(theme, '试试说：打开衣橱', '打开衣橱'),
-              ],
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
   /// 可点击的快捷示例文字（下划线 + 主色提示）：点击等价于说出该指令，
   /// 直接走规则引擎解析，无需 LLM / 网络。
+  ///
+  /// 命中区此前只有 Text 本身的面积（`InkWell` 的 `deferToChild` 会把 Padding
+  /// 留白排除在外）→ 改 [AppTapArea] 兜到 ≥48dp，并补上日志与防重复点击。
   Widget _quickPrompt(ThemeData theme, String label, String command) {
-    return InkWell(
-      onTap: () => ref.read(voiceProvider.notifier).submitText(command),
-      borderRadius: BorderRadius.circular(8),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
-        child: Text(
-          label,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.primary,
-            decoration: TextDecoration.underline,
-          ),
+    return AppTapArea(
+      semanticLabel: label,
+      logName: '快捷指令:$command',
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+      onTap: () {
+        AppLog.i('ui.tap', '快捷指令: $command');
+        ref.read(voiceProvider.notifier).submitText(command);
+      },
+      child: Text(
+        label,
+        style: theme.textTheme.bodyMedium?.copyWith(
+          color: theme.colorScheme.primary,
+          decoration: TextDecoration.underline,
         ),
       ),
     );

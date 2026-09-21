@@ -2,23 +2,32 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:permission_handler/permission_handler.dart';
 
 import '../core/responsive.dart';
 import '../providers/voice_provider.dart';
-import '../services/permission_service.dart';
+import '../services/permission_helper.dart';
+import '../utils/app_log.dart';
+import '../utils/error_feedback.dart';
 
 /// 底部语音输入栏。
 ///
 /// - 圆角输入框：实时识别文本自动填入，**可编辑后发送**；
-/// - 右侧麦克风按钮：**长按说话、松开结束**；识别中显示波浪动画；
-/// - 发送按钮：将输入框文本提交给上层（`finalText` 经 [voiceProvider]
-///   暴露，由 home_screen 消费，如 Toast「已收到」）。
+/// - 右侧麦克风按钮：**长按说话（松开结束）或单击切换**；识别中显示波浪动画；
+/// - 发送按钮：将输入框文本提交给上层。
 ///
-/// 所有识别与合成均在本地设备完成；TTS 播报（speaking）时麦克风禁用。
+/// 麦克风按钮的五态视觉反馈（此前只有「有/没有在听」两态，用户不知道卡在哪）：
+/// | 相位 | 图标 | 颜色 | 额外反馈 |
+/// |---|---|---|---|
+/// | [MicPhase.idle] | mic | 主色 | 输入框提示「长按说话」 |
+/// | [MicPhase.requestingPermission] | hourglass/spinner | 灰 | 明确告诉用户在等权限弹窗 |
+/// | [MicPhase.listening] | mic + 扩散圈 | 主色脉冲 | 波浪动画 + 实时文本回填 |
+/// | [MicPhase.processing] | 转圈 | 主色 | 提示「正在理解…」 |
+/// | [MicPhase.speaking] | volume_up | 绿 | 禁用，提示「正在播报…」 |
+///
+/// 麦克风权限在**首次按下时前置检查**（[PermissionHelper.ensure]）：被拒时弹引导去
+/// 系统设置，绝不进入聆听状态（避免「按了半天没反应」）。
 class VoiceInputBar extends ConsumerStatefulWidget {
   /// 极简模式：隐藏文本框，仅保留大麦克风按钮（按住说话）+ 聆听提示。
-  /// 用于极简语音首页（屏幕操作最少化）。
   final bool showTextField;
 
   /// 极简模式下是否水平居中麦克风按钮。
@@ -34,22 +43,58 @@ class VoiceInputBar extends ConsumerStatefulWidget {
   ConsumerState<VoiceInputBar> createState() => _VoiceInputBarState();
 }
 
+/// 麦克风按钮相位（比 VoiceStatus 多一个「权限请求中」的本地态）。
+enum MicPhase {
+  /// 空闲。
+  idle,
+
+  /// 正在请求麦克风权限（等待系统弹窗）。
+  requestingPermission,
+
+  /// 聆听中。
+  listening,
+
+  /// 识别完成，等待处理。
+  processing,
+
+  /// TTS 播报中（麦克风禁用）。
+  speaking,
+}
+
 class _VoiceInputBarState extends ConsumerState<VoiceInputBar>
     with SingleTickerProviderStateMixin {
   final TextEditingController _controller = TextEditingController();
   late final AnimationController _waveController;
   bool _hasText = false;
+
   /// 最近一次聆听结束但未识别到文本（真机「没反应」体感）：提示「未听清」。
   bool _notHeard = false;
+
+  /// 本地「权限请求中」标记（VoiceStatus 里没有这一态）。
+  bool _requestingPermission = false;
+
+  /// 防重复点击兜底：begin/end 是异步的，连点会重复开关录音。
+  bool _handlingMic = false;
 
   @override
   void initState() {
     super.initState();
+    AppLog.i('lifecycle', 'VoiceInputBar initState (showTextField='
+        '${widget.showTextField}, centerMic=${widget.centerMic})');
     _waveController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1200),
     );
     _controller.addListener(_onTextChanged);
+  }
+
+  @override
+  void dispose() {
+    AppLog.i('lifecycle', 'VoiceInputBar dispose');
+    _controller.removeListener(_onTextChanged);
+    _controller.dispose();
+    _waveController.dispose();
+    super.dispose();
   }
 
   @override
@@ -65,22 +110,14 @@ class _VoiceInputBarState extends ConsumerState<VoiceInputBar>
     }
   }
 
-  @override
-  void dispose() {
-    _controller.removeListener(_onTextChanged);
-    _controller.dispose();
-    _waveController.dispose();
-    super.dispose();
-  }
-
   void _onTextChanged() {
     final bool has = _controller.text.trim().isNotEmpty;
     if (has != _hasText) setState(() => _hasText = has);
   }
 
-  /// 监听识别文本：实时（partial）与最终（final）结果自动填入输入框；
-  /// 上层消费完最终文本（finalText 清空）后清空输入框。
+  /// 监听最终识别文本：自动填入输入框；上层消费完（finalText 清空）后清空输入框。
   void _handleFinalText(String? prev, String next) {
+    AppLog.d('asr', '最终文本: "$next"（prev="${prev ?? ''}"）');
     if (next.isNotEmpty) {
       _controller.text = next;
       _controller.selection = TextSelection.collapsed(
@@ -91,8 +128,7 @@ class _VoiceInputBarState extends ConsumerState<VoiceInputBar>
     }
   }
 
-  /// 监听实时（partial）识别文本：聆听中持续回填到输入框，用户可直观看到
-  /// 识别进度；松开后由 finalText 覆盖为最终结果（可编辑）。
+  /// 监听实时（partial）识别文本：聆听中持续回填输入框，用户能直观看到识别进度。
   void _handlePartialText(String? prev, String next) {
     final bool listening =
         ref.read(voiceProvider).status == VoiceStatus.listening;
@@ -106,6 +142,7 @@ class _VoiceInputBarState extends ConsumerState<VoiceInputBar>
 
   /// 监听状态机：聆听结束但输入框为空 → 标记「未听清」，提示用户重试。
   void _handleStatus(VoiceStatus? prev, VoiceStatus next) {
+    AppLog.i('asr', '状态迁移: ${prev?.name ?? '-'} -> ${next.name}');
     if (!mounted) return;
     if (next == VoiceStatus.listening) {
       if (_notHeard) setState(() => _notHeard = false);
@@ -114,6 +151,7 @@ class _VoiceInputBarState extends ConsumerState<VoiceInputBar>
     if (prev == VoiceStatus.listening &&
         (next == VoiceStatus.idle || next == VoiceStatus.processing)) {
       if (_controller.text.trim().isEmpty) {
+        AppLog.w('asr', '聆听结束但无文本 → 提示未听清');
         setState(() => _notHeard = true);
       }
     }
@@ -122,13 +160,13 @@ class _VoiceInputBarState extends ConsumerState<VoiceInputBar>
   /// 监听错误：权限拒绝 / 识别出错时弹出友好提示（可跳转设置）。
   void _handleError(VoiceState? prev, VoiceState next) {
     if (next.error == null || next.error == prev?.error) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(next.error!),
-        action: SnackBarAction(
-          label: '去设置',
-          onPressed: () => PermissionService.instance.openSettings(),
-        ),
+    AppLog.e('asr', '语音出错: ${next.error}');
+    showAppSnackBar(
+      context,
+      next.error!,
+      action: SnackBarAction(
+        label: '去设置',
+        onPressed: () => PermissionHelper.instance.openSettings(),
       ),
     );
     ref.read(voiceProvider.notifier).clearError();
@@ -136,83 +174,108 @@ class _VoiceInputBarState extends ConsumerState<VoiceInputBar>
 
   void _send() {
     final String text = _controller.text.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty) {
+      AppLog.d('ui.tap', '发送取消（输入框为空）');
+      return;
+    }
+    AppLog.i('ui.tap', '发送文本: $text');
     if (_notHeard) setState(() => _notHeard = false);
     ref.read(voiceProvider.notifier).submitText(text);
   }
 
-  /// 麦克风按钮（**单击或长按**说话 / 松开结束）。
-  /// - 长按说话：按住开始、松开结束（onLongPressStart/End）；
-  /// - 单击切换：未聆听时开始、聆听中单击停止（onTap 切换识别状态）；
-  /// - 首次按下先确保麦克风权限，被拒则弹窗引导去设置，绝不进入聆听。
-  /// 触控目标随屏幕形态放大（手机 48dp / 平板 56dp / 桌面 64dp），满足可点性。
-  Widget _buildMic(ThemeData theme, bool listening, bool speaking) {
-    final VoiceNotifier notifier = ref.read(voiceProvider.notifier);
+  // ==================== 麦克风 ====================
 
-    Future<void> begin() async {
-      // 记录麦克风权限状态（定位「按了没反应」究竟卡在权限还是引擎）。
-      debugPrint('[ASR] 权限状态: ${await Permission.microphone.status}');
-      // 首次按下先确保麦克风权限（被拒则弹窗引导去设置，不进入聆听）。
-      final bool granted = await PermissionService.instance.requestMicrophone();
-      debugPrint('[ASR] 权限状态: ${await Permission.microphone.status}');
-      if (!granted) {
-        if (!mounted) return;
-        _showMicDeniedDialog();
+  /// 开始聆听：先过权限，再交给 notifier。
+  Future<void> _begin() async {
+    if (_handlingMic) {
+      AppLog.d('ui.tap', '忽略重复开始录音');
+      return;
+    }
+    _handlingMic = true;
+    if (mounted) setState(() => _requestingPermission = true);
+    try {
+      AppLog.i('asr', '准备开始录音：先确保麦克风权限');
+      final bool granted = await PermissionHelper.instance.ensure(
+        context,
+        AppPermission.microphone,
+        rationale: '按下麦克风后需要通过它听到你的语音指令',
+      );
+      if (!mounted || !granted) {
+        AppLog.w('permission', '麦克风权限未授予 → 不进入聆听');
         return;
       }
-      debugPrint('[ASR] 开始录音');
-      notifier.startListening();
-    }
-
-    void end() {
-      debugPrint('[ASR] 停止录音');
-      notifier.stopListening();
-    }
-
-    // 单击切换识别状态：未聆听→开始；聆听中→停止（保证单击也能结束录音，
-    // 不会出现「按下开始、松手不结束」卡在聆听的体感）。
-    void toggle() {
-      if (ref.read(voiceProvider).status == VoiceStatus.listening) {
-        end();
-      } else {
-        begin();
+      AppLog.i('asr', '开始录音');
+      ref.read(voiceProvider.notifier).startListening();
+    } catch (e, st) {
+      AppLog.e('asr', '开始录音异常', e, st);
+      if (mounted) {
+        showAppSnackBar(context, '录音启动失败，请重试');
+      }
+    } finally {
+      _handlingMic = false;
+      if (mounted && _requestingPermission) {
+        setState(() => _requestingPermission = false);
       }
     }
-
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onLongPressStart: speaking ? null : (_) => begin(),
-      onLongPressEnd: speaking ? null : (_) => end(),
-      onTap: speaking ? null : toggle,
-      child: _MicButton(
-        listening: listening,
-        speaking: speaking,
-        pulse: _waveController,
-      ),
-    );
   }
 
-  /// 麦克风权限被拒时弹窗提示（可一键跳转系统设置）。
-  void _showMicDeniedDialog() {
-    showDialog<void>(
-      context: context,
-      builder: (BuildContext c) => AlertDialog(
-        title: const Text('需要麦克风权限'),
-        content: const Text('语音功能需要麦克风权限才能聆听。'
-            '请在系统设置中开启「StyleMe」的麦克风权限后重试。'),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.pop(c),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () {
-              Navigator.pop(c);
-              PermissionService.instance.openSettings();
-            },
-            child: const Text('去设置'),
-          ),
-        ],
+  /// 结束聆听。
+  void _end() {
+    if (_handlingMic) {
+      AppLog.d('ui.tap', '忽略重复停止录音');
+      return;
+    }
+    _handlingMic = true;
+    AppLog.i('asr', '停止录音');
+    ref.read(voiceProvider.notifier).stopListening().whenComplete(() {
+      _handlingMic = false;
+    });
+  }
+
+  /// 单击切换：未聆听→开始；聆听中→停止（避免「按下开始、松手不结束」卡在聆听）。
+  void _toggle() {
+    final VoiceStatus s = ref.read(voiceProvider).status;
+    if (s == VoiceStatus.listening) {
+      _end();
+    } else if (s == VoiceStatus.speaking) {
+      AppLog.d('ui.tap', '播报中点击麦克风被忽略');
+    } else {
+      _begin();
+    }
+  }
+
+  MicPhase _currentPhase() {
+    final VoiceStatus s = ref.watch(voiceProvider).status;
+    if (_requestingPermission) return MicPhase.requestingPermission;
+    switch (s) {
+      case VoiceStatus.listening:
+        return MicPhase.listening;
+      case VoiceStatus.processing:
+        return MicPhase.processing;
+      case VoiceStatus.speaking:
+        return MicPhase.speaking;
+      case VoiceStatus.idle:
+        return MicPhase.idle;
+    }
+  }
+
+  Widget _buildMic(ThemeData theme) {
+    final MicPhase phase = _currentPhase();
+    final bool blocked =
+        phase == MicPhase.requestingPermission || phase == MicPhase.speaking;
+    // 触控目标随屏幕形态放大（手机 48 / 平板 56 / 桌面 64），且不低于 Material 基线 48。
+    final double base = math.max<double>(48, touchTargetSize(context));
+
+    return GestureDetector(
+      // 关键：opaque 让整个按钮方块（含图标四周留白）都能命中手势。
+      behavior: HitTestBehavior.opaque,
+      onLongPressStart: blocked ? null : (_) => _begin(),
+      onLongPressEnd: blocked ? null : (_) => _end(),
+      onTap: blocked ? null : _toggle,
+      child: _MicButton(
+        phase: phase,
+        pulse: _waveController,
+        size: base,
       ),
     );
   }
@@ -236,9 +299,17 @@ class _VoiceInputBarState extends ConsumerState<VoiceInputBar>
 
     final VoiceState state = ref.watch(voiceProvider);
     final ThemeData theme = Theme.of(context);
-    final bool listening = state.status == VoiceStatus.listening;
-    final bool speaking = state.status == VoiceStatus.speaking;
-    final bool processing = state.status == VoiceStatus.processing;
+    final MicPhase phase = _currentPhase();
+    final bool listening = phase == MicPhase.listening;
+
+    final String hint = switch (phase) {
+      MicPhase.listening =>
+        state.partialText.isNotEmpty ? state.partialText : '正在聆听…',
+      MicPhase.requestingPermission => '正在获取麦克风权限…',
+      MicPhase.processing => '正在理解…',
+      MicPhase.speaking => '正在播报…',
+      MicPhase.idle => _notHeard ? '未听清，请重试' : '长按右侧麦克风说话，或直接输入',
+    };
 
     return Material(
       color: theme.colorScheme.surface,
@@ -250,78 +321,70 @@ class _VoiceInputBarState extends ConsumerState<VoiceInputBar>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              if (widget.showTextField) ...<Widget>[
+              if (widget.showTextField)
                 Row(
                   children: <Widget>[
-                    // 圆角输入框（可编辑）。
+                    // 圆角输入框（可编辑；实时/最终结果都会回填到这里）。
                     Expanded(
-                      child: TextField(
-                        controller: _controller,
-                        enabled: !speaking,
-                        textInputAction: TextInputAction.send,
-                        onSubmitted: (_) => _send(),
-                        decoration: InputDecoration(
-                          hintText: listening
-                              ? (state.partialText.isNotEmpty
-                                  ? state.partialText
-                                  : '正在聆听…')
-                              : processing
-                                  ? '正在理解…'
-                                  : speaking
-                                      ? '正在播报…'
-                                      : (_notHeard
-                                          ? '未听清，请重试'
-                                          : '长按右侧麦克风说话，或直接输入'),
-                          hintStyle: theme.textTheme.bodySmall?.copyWith(
-                            color: _notHeard && !listening && !speaking
-                                ? theme.colorScheme.error
+                      child: Semantics(
+                        label: '语音输入文本',
+                        child: TextField(
+                          controller: _controller,
+                          enabled: phase != MicPhase.speaking,
+                          textInputAction: TextInputAction.send,
+                          onSubmitted: (_) => _send(),
+                          decoration: InputDecoration(
+                            hintText: hint,
+                            hintStyle: theme.textTheme.bodySmall?.copyWith(
+                              color: _notHeard && !listening
+                                  ? theme.colorScheme.error
+                                  : null,
+                            ),
+                            isDense: true,
+                            filled: true,
+                            fillColor: theme.colorScheme.surfaceContainerHighest,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(20),
+                              borderSide: BorderSide.none,
+                            ),
+                            suffixIcon: _hasText
+                                ? IconButton(
+                                    icon: const Icon(Icons.send),
+                                    tooltip: '发送',
+                                    onPressed: _send,
+                                  )
                                 : null,
                           ),
-                          isDense: true,
-                          filled: true,
-                          fillColor: theme.colorScheme.surfaceContainerHighest,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(20),
-                            borderSide: BorderSide.none,
-                          ),
-                          suffixIcon: _hasText
-                              ? IconButton(
-                                  icon: const Icon(Icons.send),
-                                  tooltip: '发送',
-                                  onPressed: _send,
-                                )
-                              : null,
                         ),
                       ),
                     ),
                     const SizedBox(width: 8),
-                    // 麦克风按钮（长按说话 / 松开结束）。
-                    _buildMic(theme, listening, speaking),
+                    _buildMic(theme),
                   ],
-                ),
-              ] else
-                // 极简模式：水平居中大麦克风 + 聆听/提示文案。
+                )
+              else
+                // 极简模式：水平居中大麦克风 + 五态提示文案。
                 Row(
                   mainAxisAlignment: widget.centerMic
                       ? MainAxisAlignment.center
                       : MainAxisAlignment.start,
                   children: <Widget>[
-                    _buildMic(theme, listening, speaking),
+                    _buildMic(theme),
                     if (!listening) ...<Widget>[
                       const SizedBox(width: 12),
                       Flexible(
                         child: Text(
-                          speaking
-                              ? '正在播报…'
-                              : processing
-                                  ? '正在理解…'
-                                  : '按住说话',
+                          hint == '长按右侧麦克风说话，或直接输入'
+                              ? '按住说话'
+                              : hint,
                           style: theme.textTheme.bodyMedium?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
+                            color: _notHeard && phase == MicPhase.idle
+                                ? theme.colorScheme.error
+                                : theme.colorScheme.onSurfaceVariant,
                           ),
                         ),
                       ),
@@ -352,68 +415,101 @@ class _VoiceInputBarState extends ConsumerState<VoiceInputBar>
   }
 }
 
-/// 圆形麦克风按钮：聆听中脉冲 + 高亮；播报中禁用置灰。
+/// 圆形麦克风按钮：五态视觉反馈（见 [MicPhase]）。
 class _MicButton extends StatelessWidget {
-  final bool listening;
-  final bool speaking;
+  final MicPhase phase;
   final Animation<double> pulse;
+  final double size;
 
   const _MicButton({
-    required this.listening,
-    required this.speaking,
+    required this.phase,
     required this.pulse,
+    required this.size,
   });
+
+  IconData get _icon {
+    switch (phase) {
+      case MicPhase.idle:
+        return Icons.mic;
+      case MicPhase.requestingPermission:
+        return Icons.hourglass_top;
+      case MicPhase.listening:
+        return Icons.mic;
+      case MicPhase.processing:
+        return Icons.sync;
+      case MicPhase.speaking:
+        return Icons.volume_up;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    // 播报中按钮变绿（明确的「正在说话」状态反馈）；聆听/空闲用主色高亮。
-    final Color color =
-        speaking ? Colors.green : theme.colorScheme.primary;
-    // 触控目标随屏幕形态放大：手机 48dp，平板 56dp，桌面 64dp。
-    final double base = touchTargetSize(context);
-    final double core = base - 8;
+    final bool dimmed =
+        phase == MicPhase.speaking || phase == MicPhase.requestingPermission;
+    final Color color = switch (phase) {
+      MicPhase.speaking => Colors.green,
+      MicPhase.requestingPermission => theme.colorScheme.outline,
+      _ => theme.colorScheme.primary,
+    };
+    final double core = size - 8;
 
-    return AnimatedBuilder(
-      animation: pulse,
-      builder: (BuildContext context, Widget? child) {
-        return SizedBox(
-          width: base,
-          height: base,
-          child: Stack(
-            alignment: Alignment.center,
-            children: <Widget>[
-              // 聆听时扩散圆环。
-              if (listening)
-                Container(
-                  width: core + 12 * pulse.value,
-                  height: core + 12 * pulse.value,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: color.withValues(alpha: (1 - pulse.value) * 0.7),
-                      width: 2,
+    return Semantics(
+      button: true,
+      label: switch (phase) {
+        MicPhase.listening => '停止说话',
+        MicPhase.requestingPermission => '正在获取权限',
+        MicPhase.speaking => '正在播报',
+        _ => '按住说话',
+      },
+      child: AnimatedBuilder(
+        animation: pulse,
+        builder: (BuildContext context, Widget? child) {
+          return SizedBox(
+            width: size,
+            height: size,
+            child: Stack(
+              alignment: Alignment.center,
+              children: <Widget>[
+                // 聆听时扩散圆环。
+                if (phase == MicPhase.listening)
+                  Container(
+                    width: core + 12 * pulse.value,
+                    height: core + 12 * pulse.value,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: color.withValues(alpha: (1 - pulse.value) * 0.7),
+                        width: 2,
+                      ),
                     ),
                   ),
+                Container(
+                  width: core,
+                  height: core,
+                  decoration: BoxDecoration(
+                    color: dimmed ? color.withValues(alpha: 0.55) : color,
+                    shape: BoxShape.circle,
+                  ),
+                  child: phase == MicPhase.processing
+                      ? Padding(
+                          padding: EdgeInsets.all(core * 0.28),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: theme.colorScheme.onPrimary,
+                          ),
+                        )
+                      : Icon(
+                          _icon,
+                          size: core * 0.42,
+                          color: theme.colorScheme.onPrimary,
+                        ),
                 ),
-              Container(
-                width: core,
-                height: core,
-                decoration: BoxDecoration(
-                  color: color,
-                  shape: BoxShape.circle,
-                  // 极简：去光晕阴影；聆听态由外圈扩散圆环动画表达。
-                ),
-                child: Icon(
-                  speaking ? Icons.volume_up : Icons.mic,
-                  size: core * 0.42,
-                  color: theme.colorScheme.onPrimary,
-                ),
-              ),
-            ],
-          ),
-        );
-      },
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 }

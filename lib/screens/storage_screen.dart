@@ -10,6 +10,7 @@ import '../core/image_processor.dart';
 import '../models/storage_furniture.dart';
 import '../providers/storage_provider.dart';
 import '../services/permission_service.dart';
+import '../widgets/app_button.dart';
 
 /// 家具管理页：衣柜 / 鞋柜 / 抽屉柜的照片与分区标注入口。
 ///
@@ -184,52 +185,52 @@ class StorageScreen extends ConsumerWidget {
                           setSheet(() => type = v ?? FurnitureType.wardrobe),
                     ),
                     const SizedBox(height: 20),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton(
-                        onPressed: () async {
-                          final String name = nameCtrl.text.trim();
-                          if (name.isEmpty) {
-                            ScaffoldMessenger.of(sheetContext).showSnackBar(
-                              const SnackBar(content: Text('请填写家具名称')),
-                            );
-                            return;
+                    // 保存（新建时直接进入分区标注）。异步回调：保存期间自动禁用 +
+                    // 转圈，避免连点创建多条家具记录。
+                    AppButton(
+                      label: existing == null ? '保存并标注分区' : '保存',
+                      expand: true,
+                      onPressedAsync: () async {
+                        final String name = nameCtrl.text.trim();
+                        if (name.isEmpty) {
+                          ScaffoldMessenger.of(sheetContext).showSnackBar(
+                            const SnackBar(content: Text('请填写家具名称')),
+                          );
+                          return;
+                        }
+                        final StorageNotifier notifier =
+                            ref.read(storageProvider.notifier);
+                        if (existing == null) {
+                          final StorageFurniture created =
+                              StorageFurniture.create(
+                            name: name,
+                            type: type,
+                            photoPath: photoPath ?? '',
+                          );
+                          await notifier.add(created);
+                          if (sheetContext.mounted) {
+                            Navigator.of(sheetContext).pop();
                           }
-                          final StorageNotifier notifier =
-                              ref.read(storageProvider.notifier);
-                          if (existing == null) {
-                            final StorageFurniture created =
-                                StorageFurniture.create(
-                              name: name,
-                              type: type,
-                              photoPath: photoPath ?? '',
+                          // 新家具直接进入分区标注。
+                          if (context.mounted) {
+                            context.push(
+                              '/storage-annotation',
+                              extra: created,
                             );
-                            await notifier.add(created);
-                            if (sheetContext.mounted) {
-                              Navigator.of(sheetContext).pop();
-                            }
-                            // 新家具直接进入分区标注。
-                            if (context.mounted) {
-                              context.push(
-                                '/storage-annotation',
-                                extra: created,
-                              );
-                            }
-                          } else {
-                            final StorageFurniture updated =
-                                existing.copyWith(
-                              name: name,
-                              type: type,
-                              photoPath: photoPath ?? existing.photoPath,
-                            );
-                            await notifier.save(updated);
-                            if (sheetContext.mounted) {
-                              Navigator.of(sheetContext).pop();
-                            }
                           }
-                        },
-                        child: Text(existing == null ? '保存并标注分区' : '保存'),
-                      ),
+                        } else {
+                          final StorageFurniture updated =
+                              existing.copyWith(
+                            name: name,
+                            type: type,
+                            photoPath: photoPath ?? existing.photoPath,
+                          );
+                          await notifier.save(updated);
+                          if (sheetContext.mounted) {
+                            Navigator.of(sheetContext).pop();
+                          }
+                        }
+                      },
                     ),
                   ],
                 ),
@@ -342,18 +343,21 @@ class _FurnitureCard extends ConsumerWidget {
                   ],
                 ),
               ),
-              IconButton(
-                icon: const Icon(Icons.edit_outlined, size: 20),
+              AppIconButton(
+                icon: Icons.edit_outlined,
+                iconSize: 20,
                 tooltip: '编辑',
                 onPressed: () => _edit(context, ref),
               ),
-              IconButton(
-                icon: const Icon(Icons.delete_outline, size: 20),
+              AppIconButton(
+                icon: Icons.delete_outline,
+                iconSize: 20,
                 tooltip: '删除',
                 onPressed: () => _delete(context, ref),
               ),
-              IconButton(
-                icon: const Icon(Icons.replay_circle_filled_outlined, size: 20),
+              AppIconButton(
+                icon: Icons.replay_circle_filled_outlined,
+                iconSize: 20,
                 tooltip: '重新布置（重拍 + 自动识别分区内衣物）',
                 onPressed: () => context.push('/relayout', extra: furniture),
               ),
@@ -395,13 +399,15 @@ class _FurnitureCard extends ConsumerWidget {
         content: Text('删除「${furniture.name}」将同时删除其全部分区标注，'
             '已关联分区的衣物将回退为文字位置显示。确定删除？'),
         actions: <Widget>[
-          TextButton(
+          AppButton.compact(
+            label: '取消',
+            variant: AppButtonVariant.text,
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
           ),
-          FilledButton(
+          AppButton.compact(
+            label: '删除',
+            variant: AppButtonVariant.danger,
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('删除'),
           ),
         ],
       ),

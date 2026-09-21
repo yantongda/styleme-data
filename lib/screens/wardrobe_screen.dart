@@ -12,6 +12,7 @@ import '../models/storage_furniture.dart';
 import '../models/wardrobe_item.dart';
 import '../providers/wardrobe_provider.dart';
 import '../services/location_service.dart';
+import '../widgets/app_button.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/standard_outfit_demos.dart';
 import '../widgets/storage_zone_picker_sheet.dart';
@@ -64,24 +65,24 @@ class _WardrobeScreenState extends ConsumerState<WardrobeScreen> {
             ? Text('已选 ${_selectedIds.length} 件')
             : const Text('我的衣橱'),
         leading: _multiSelectMode
-            ? IconButton(
-                icon: const Icon(Icons.close),
+            ? AppIconButton(
+                icon: Icons.close,
                 tooltip: '退出多选',
                 onPressed: () => setState(_selectedIds.clear),
               )
             : null,
         actions: _multiSelectMode
             ? <Widget>[
-                // 按当前筛选条件全选。
-                TextButton(
-                  onPressed: filtered.isEmpty
-                      ? null
-                      : () => setState(() {
-                            _selectedIds
-                              ..clear()
-                              ..addAll(filtered.map((WardrobeItem e) => e.id));
-                          }),
-                  child: const Text('全选'),
+                // 按当前筛选条件全选（AppBar 内，紧凑高度避免挤压标题）。
+                AppButton.compact(
+                  label: '全选',
+                  variant: AppButtonVariant.text,
+                  isDisabled: filtered.isEmpty,
+                  onPressed: () => setState(() {
+                        _selectedIds
+                          ..clear()
+                          ..addAll(filtered.map((WardrobeItem e) => e.id));
+                      }),
                 ),
               ]
             : null,
@@ -180,8 +181,9 @@ class _WardrobeScreenState extends ConsumerState<WardrobeScreen> {
           prefixIcon: const Icon(Icons.search),
           suffixIcon: _searchController.text.isEmpty
               ? null
-              : IconButton(
-                  icon: const Icon(Icons.clear),
+              : AppIconButton(
+                  icon: Icons.clear,
+                  tooltip: '清除搜索',
                   onPressed: () {
                     _searchController.clear();
                     ref.read(wardrobeSearchQueryProvider.notifier).state = '';
@@ -300,18 +302,21 @@ class _WardrobeScreenState extends ConsumerState<WardrobeScreen> {
         child: Row(
           children: <Widget>[
             Expanded(
-              child: FilledButton.icon(
-                onPressed: selected.isEmpty ? null : () => _batchMove(),
-                icon: const Icon(Icons.drive_file_move_outlined, size: 18),
-                label: const Text('移动到'),
+              child: AppButton(
+                label: '移动到',
+                icon: Icons.drive_file_move_outlined,
+                isDisabled: selected.isEmpty,
+                onPressedAsync: _batchMove,
               ),
             ),
             const SizedBox(width: 8),
             Expanded(
-              child: OutlinedButton.icon(
-                onPressed: selected.isEmpty ? null : () => _batchToLaundry(selected),
-                icon: const Icon(Icons.local_laundry_service_outlined, size: 18),
-                label: const Text('洗衣篮'),
+              child: AppButton(
+                label: '洗衣篮',
+                variant: AppButtonVariant.outlined,
+                icon: Icons.local_laundry_service_outlined,
+                isDisabled: selected.isEmpty,
+                onPressedAsync: () => _batchToLaundry(selected),
               ),
             ),
           ],

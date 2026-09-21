@@ -21,6 +21,7 @@ import '../services/offline_asr_service.dart';
 import '../services/permission_service.dart';
 import '../services/piper_tts_service.dart';
 import '../services/zone_detection_service.dart';
+import '../widgets/app_button.dart';
 import '../widgets/zone_highlight_overlay.dart';
 
 /// 语音入口模式：确认应用 vs 批量归位指派。
@@ -524,11 +525,12 @@ class _RelayoutScreenState extends ConsumerState<RelayoutScreen> {
       appBar: AppBar(
         title: const Text('重新布置衣柜'),
         actions: <Widget>[
-          TextButton(
-            onPressed: (_detecting || _identifying || _applying || _zones.isEmpty)
-                ? null
-                : _apply,
-            child: const Text('应用'),
+          AppButton.compact(
+            label: '应用',
+            variant: AppButtonVariant.text,
+            isDisabled:
+                _detecting || _identifying || _applying || _zones.isEmpty,
+            onPressedAsync: _apply,
           ),
         ],
       ),
@@ -576,10 +578,11 @@ class _RelayoutScreenState extends ConsumerState<RelayoutScreen> {
                 style: theme.textTheme.titleMedium,
               ),
             ),
-            OutlinedButton.icon(
-              onPressed: _retakePhoto,
-              icon: const Icon(Icons.photo_camera_outlined, size: 18),
-              label: const Text('重新拍摄'),
+            AppButton(
+              label: '重新拍摄',
+              icon: Icons.photo_camera_outlined,
+              variant: AppButtonVariant.outlined,
+              onPressedAsync: _retakePhoto,
             ),
           ],
         ),
@@ -794,13 +797,14 @@ class _RelayoutScreenState extends ConsumerState<RelayoutScreen> {
         const SizedBox(height: 8),
         Row(
           children: <Widget>[
-            FilledButton.tonalIcon(
-              onPressed:
-                  (_applying || (_listeningMode != null && !listening))
-                      ? null
-                      : (listening ? _stopVoice : () => _startVoice(_VoiceMode.batch)),
-              icon: Icon(listening ? Icons.stop : Icons.mic, size: 18),
-              label: Text(listening ? '停止' : '说话指派'),
+            AppButton(
+              label: listening ? '停止' : '说话指派',
+              icon: listening ? Icons.stop : Icons.mic,
+              variant: AppButtonVariant.tonal,
+              isDisabled: _applying || (_listeningMode != null && !listening),
+              onPressedAsync: listening
+                  ? _stopVoice
+                  : () => _startVoice(_VoiceMode.batch),
             ),
             const SizedBox(width: 8),
             Expanded(
@@ -830,15 +834,14 @@ class _RelayoutScreenState extends ConsumerState<RelayoutScreen> {
         const SizedBox(height: 8),
         Row(
           children: <Widget>[
-            OutlinedButton.icon(
-              onPressed:
-                  (_applying || (_listeningMode != null && !listening))
-                      ? null
-                      : (listening
-                          ? _stopVoice
-                          : () => _startVoice(_VoiceMode.confirm)),
-              icon: Icon(listening ? Icons.stop : Icons.mic_none, size: 18),
-              label: Text(listening ? '停止' : '说“对”应用'),
+            AppButton(
+              label: listening ? '停止' : '说“对”应用',
+              icon: listening ? Icons.stop : Icons.mic_none,
+              variant: AppButtonVariant.outlined,
+              isDisabled: _applying || (_listeningMode != null && !listening),
+              onPressedAsync: listening
+                  ? _stopVoice
+                  : () => _startVoice(_VoiceMode.confirm),
             ),
             const SizedBox(width: 8),
             Expanded(

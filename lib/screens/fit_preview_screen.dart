@@ -23,6 +23,7 @@ import '../services/pose_anchors.dart';
 import '../services/pose_auto_switcher.dart';
 import '../services/pose_scorer.dart';
 import '../services/tryon_diffusion_service.dart';
+import '../widgets/app_button.dart';
 import '../widgets/body_model_canvas.dart';
 
 /// 参数化试穿预览页。
@@ -362,16 +363,13 @@ class _FitPreviewScreenState extends ConsumerState<FitPreviewScreen> {
       appBar: AppBar(
         title: const Text('试穿预览'),
         actions: <Widget>[
-          IconButton(
-            icon: _generating
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.auto_awesome),
+          AppIconButton(
+            icon: Icons.auto_awesome,
             tooltip: '生成试穿图',
-            onPressed: _generating ? null : _exportTryOnImage,
+            // 生成中由统一加载态（转圈 + 禁用）代替原来的手写
+            // CircularProgressIndicator，避免连点重复生成。
+            isLoading: _generating,
+            onPressedAsync: _exportTryOnImage,
           ),
         ],
       ),
@@ -467,11 +465,11 @@ class _FitPreviewScreenState extends ConsumerState<FitPreviewScreen> {
               ],
             ),
           ),
-          IconButton(
+          AppIconButton(
             tooltip: playing ? '暂停自动换姿势' : '继续自动换姿势',
-            icon: Icon(
-              playing ? Icons.pause_circle_outline : Icons.play_circle_outline,
-            ),
+            icon: playing
+                ? Icons.pause_circle_outline
+                : Icons.play_circle_outline,
             onPressed: () {
               if (playing) {
                 switcher.stopAuto();

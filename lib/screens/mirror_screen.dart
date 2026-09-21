@@ -21,6 +21,7 @@ import '../providers/wardrobe_provider.dart';
 import '../services/external_camera_service.dart';
 import '../services/mic_array_service.dart';
 import '../services/recommendation_engine.dart';
+import '../widgets/app_button.dart';
 import '../widgets/item_popup_dialog.dart';
 import '../widgets/outfit_preview_card.dart';
 
@@ -458,10 +459,11 @@ class _MirrorScreenState extends ConsumerState<MirrorScreen> {
           ),
           if (ExternalCameraService.instance.isConnected) ...<Widget>[
             SizedBox(height: StyleScale.scaled(16, context)),
-            OutlinedButton.icon(
-              onPressed: _captureFromMirror,
-              icon: const Icon(Icons.photo_camera_outlined),
-              label: const Text('硬件抓拍'),
+            AppButton(
+              label: '硬件抓拍',
+              icon: Icons.photo_camera_outlined,
+              variant: AppButtonVariant.outlined,
+              onPressedAsync: _captureFromMirror,
             ),
           ],
           if (_hardwareShotPath != null) ...<Widget>[

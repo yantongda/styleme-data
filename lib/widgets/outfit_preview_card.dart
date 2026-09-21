@@ -16,6 +16,7 @@ import '../models/wardrobe_item.dart';
 import '../providers/recommendation_provider.dart';
 import '../providers/user_provider.dart';
 import '../services/beauty_recommender.dart';
+import 'app_button.dart';
 
 /// 组合图模板槽位（相对坐标 0~1，供 [OutfitPreviewCard] 与位置指引页的
 /// 编号圆点共用，保证叠加层精确对齐）。
@@ -334,28 +335,25 @@ class _OutfitPreviewCardState extends State<OutfitPreviewCard> {
             Positioned(
               top: 6,
               right: 6,
-              child: _saving
-                  ? const SizedBox(
-                      width: 28,
-                      height: 28,
-                      child: CircularProgressIndicator(strokeWidth: 2.5),
-                    )
-                  : IconButton.filledTonal(
-                      icon: const Icon(Icons.download_outlined, size: 18),
-                      tooltip: '保存效果图',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: _savePng,
-                    ),
+              // 保存中由 AppIconButton 的加载态统一呈现（转圈替代图标），
+              // 避免原「手动切换 spinner / 按钮」的分支与重复点击。
+              child: AppIconButton(
+                icon: Icons.download_outlined,
+                tooltip: '保存效果图',
+                iconSize: 18,
+                isLoading: _saving,
+                onPressedAsync: _savePng,
+              ),
             ),
           // 试穿预览按钮（位于截图区域之外，避免进入 PNG）。
           if (widget.showTryonButton && _resolvableItems().isNotEmpty)
             Positioned(
               bottom: 6,
               right: 6,
-              child: IconButton.filledTonal(
-                icon: const Icon(Icons.accessibility_new, size: 18),
+              child: AppIconButton(
+                icon: Icons.accessibility_new,
                 tooltip: '试穿预览',
-                visualDensity: VisualDensity.compact,
+                iconSize: 18,
                 onPressed: _openFitPreview,
               ),
             ),
@@ -364,11 +362,11 @@ class _OutfitPreviewCardState extends State<OutfitPreviewCard> {
             Positioned(
               bottom: 6,
               left: 6,
-              child: IconButton.filledTonal(
-                icon: const Icon(Icons.face_retouching_natural, size: 18),
+              child: AppIconButton(
+                icon: Icons.face_retouching_natural,
                 tooltip: '美妆灵感',
-                visualDensity: VisualDensity.compact,
-                onPressed: _showBeautySheet,
+                iconSize: 18,
+                onPressedAsync: _showBeautySheet,
               ),
             ),
         ],

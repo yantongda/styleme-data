@@ -12,6 +12,9 @@ import '../services/download_error_catalog.dart';
 import '../services/model_download_service.dart';
 import '../services/model_manifest_service.dart';
 import '../services/model_scan_service.dart';
+import '../utils/app_log.dart';
+import '../utils/error_feedback.dart';
+import '../widgets/app_button.dart';
 import 'download_consent_flow.dart';
 
 /// 模型管理页：查看 / 下载 / 使用 / 删除预置模型，支持分组、一键下载推荐、
@@ -90,10 +93,12 @@ class _ModelManagementScreenState extends ConsumerState<ModelManagementScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('模型管理'), actions: <Widget>[
-        IconButton(
-          icon: const Icon(Icons.refresh),
+        // 统一 48dp 触控目标 + 异步转圈（避免连点重复拉清单）。
+        AppIconButton(
+          icon: Icons.refresh,
           tooltip: '刷新列表',
-          onPressed: () => mp.loadManifest(force: true),
+          logName: '刷新列表',
+          onPressedAsync: () => mp.loadManifest(force: true),
         ),
       ]),
       body: ListView(
@@ -177,9 +182,9 @@ class _ModelManagementScreenState extends ConsumerState<ModelManagementScreen> {
     }
   }
 
-  void _loadScanned(ScannedModelFile m) => _loadPath(m.path, m.type);
-
-  void _loadManualPath() {
+  /// 手动路径入口：校验扩展名后走 [_loadPath]；校验失败直接提示（不抛异常，
+  /// 交由按钮的正常「完成」路径，避免每次输入错误都触发错误 SnackBar）。
+  Future<void> _loadManualPathSafe() async {
     final String t = _pathController.text.trim();
     if (t.isEmpty) {
       _toast('请输入模型文件完整路径');
@@ -191,7 +196,7 @@ class _ModelManagementScreenState extends ConsumerState<ModelManagementScreen> {
       _toast('暂不支持该扩展名（支持 .gguf/.tflite/.onnx/.bin）');
       return;
     }
-    _loadPath(t, type);
+    await _loadPath(t, type);
   }
 
   void _toast(String msg) {
@@ -228,16 +233,13 @@ class _ModelManagementScreenState extends ConsumerState<ModelManagementScreen> {
             Row(
               children: <Widget>[
                 Expanded(
-                  child: FilledButton.icon(
-                    onPressed: _scanning ? null : _scanDevice,
-                    icon: _scanning
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.search),
-                    label: Text(_scanning ? '扫描中…' : '扫描手机中的模型'),
+                  child: AppButton(
+                    label: _scanning ? '扫描中…' : '扫描手机中的模型',
+                    logName: '扫描手机模型',
+                    icon: Icons.search,
+                    isLoading: _scanning,
+                    // 异步回调：执行期间按钮自动禁用+转圈，杜绝重复触发扫描。
+                    onPressedAsync: _scanDevice,
                   ),
                 ),
               ],
@@ -274,9 +276,20 @@ class _ModelManagementScreenState extends ConsumerState<ModelManagementScreen> {
                                 height: 18,
                                 child: CircularProgressIndicator(strokeWidth: 2),
                               )
-                            : TextButton(
-                                onPressed: () => _loadScanned(m),
-                                child: const Text('加载'),
+                            : AppButton.compact(
+                                label: '加载',
+                                logName: '加载扫描到的模型',
+                                variant: AppButtonVariant.text,
+                                isDisabled: _loading,
+                                // `_loadPath` 内部已有 _loading 互斥，这里交给
+                                // runGuarded 兜住异常并以 SnackBar 呈现（不静默失败）。
+                                onPressedAsync: () => runGuarded(
+                                  context,
+                                  () => _loadPath(m.path, m.type),
+                                  tag: 'download',
+                                  failureMessage: '加载失败，请确认文件可读取',
+                                  retry: () => _loadPath(m.path, m.type),
+                                ),
                               ),
                   ),
                 ),
@@ -310,13 +323,22 @@ class _ModelManagementScreenState extends ConsumerState<ModelManagementScreen> {
                             border: OutlineInputBorder(),
                           ),
                           textInputAction: TextInputAction.done,
-                          onSubmitted: (_) => _loadManualPath(),
+                          onSubmitted: (_) => _loadManualPathSafe(),
                         ),
                       ),
                       const SizedBox(width: 8),
-                      OutlinedButton(
-                        onPressed: _loading ? null : _loadManualPath,
-                        child: const Text('加载'),
+                      AppButton(
+                        label: '加载',
+                        logName: '加载手动路径',
+                        variant: AppButtonVariant.outlined,
+                        isLoading: _loading,
+                        onPressedAsync: () => runGuarded(
+                          context,
+                          _loadManualPathSafe,
+                          tag: 'download',
+                          failureMessage: '加载失败，请检查路径与文件格式',
+                          retry: _loadManualPathSafe,
+                        ),
                       ),
                     ],
                   ),
@@ -365,13 +387,12 @@ class _ModelManagementScreenState extends ConsumerState<ModelManagementScreen> {
                   ),
                 ),
               ),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: () => _oneClickDownload(mp),
-                icon: const Icon(Icons.download_for_offline),
-                label: const Text('一键下载推荐'),
-              ),
+            AppButton(
+              label: '一键下载推荐',
+              logName: '一键下载推荐',
+              icon: Icons.download_for_offline,
+              expand: true,
+              onPressedAsync: () => _oneClickDownload(mp),
             ),
           ],
         ),
@@ -427,9 +448,11 @@ class _ModelManagementScreenState extends ConsumerState<ModelManagementScreen> {
                     style: theme.textTheme.bodyMedium,
                   ),
                 ),
-                TextButton(
-                  onPressed: () => mp.cancelBatch(),
-                  child: const Text('取消'),
+                AppButton.compact(
+                  label: '取消',
+                  logName: '取消批量下载',
+                  variant: AppButtonVariant.text,
+                  onPressed: mp.cancelBatch,
                 ),
               ],
             ),
@@ -516,10 +539,11 @@ class _ModelManagementScreenState extends ConsumerState<ModelManagementScreen> {
             children: <Widget>[
               Text(mp.manifestError!, style: theme.textTheme.bodyMedium),
               const SizedBox(height: 12),
-              FilledButton.icon(
-                onPressed: () => mp.loadManifest(force: true),
-                icon: const Icon(Icons.refresh),
-                label: const Text('重试'),
+              AppButton(
+                label: '重试',
+                logName: '重试加载清单',
+                icon: Icons.refresh,
+                onPressedAsync: () => mp.loadManifest(force: true),
               ),
             ],
           ),
@@ -736,7 +760,8 @@ class _ModelCardState extends ConsumerState<_ModelCard> {
     }
     if (info.builtin && downloaded) {
       return SizedBox(
-        width: 84,
+        // 108：容纳 ≥48dp 的「使用」按钮 + 边距，避免 RenderFlex 溢出。
+        width: 108,
         child: active
             ? const Row(
                 mainAxisSize: MainAxisSize.min,
@@ -746,13 +771,11 @@ class _ModelCardState extends ConsumerState<_ModelCard> {
                   Text('使用中', style: TextStyle(fontSize: 12)),
                 ],
               )
-            : FilledButton(
-                onPressed: () => _use(mp),
-                style: FilledButton.styleFrom(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                ),
-                child: const Text('使用', style: TextStyle(fontSize: 12)),
+            : AppButton.compact(
+                label: '使用',
+                logName: '使用内置模型',
+                labelStyle: const TextStyle(fontSize: 12),
+                onPressedAsync: () => _use(mp),
               ),
       );
     }
@@ -808,14 +831,15 @@ class _ModelCardState extends ConsumerState<_ModelCard> {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
-            TextButton(
-              onPressed: suitable ? () => _download(mp) : null,
-              style: TextButton.styleFrom(
-                padding: EdgeInsets.zero,
-                minimumSize: Size.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              child: const Text('重试', style: TextStyle(fontSize: 12)),
+            // ⚠️ 原实现用 `minimumSize: Size.zero + shrinkWrap`，把命中框压到
+            // 文字本身（约 24×16），是「重试按钮点不中」的根因；改用 AppButton。
+            AppButton.compact(
+              label: '重试',
+              logName: '重试下载',
+              variant: AppButtonVariant.text,
+              isDisabled: !suitable,
+              labelStyle: const TextStyle(fontSize: 12),
+              onPressedAsync: () => _download(mp),
             ),
           ],
         ),
@@ -823,19 +847,19 @@ class _ModelCardState extends ConsumerState<_ModelCard> {
     }
     if (active) {
       return SizedBox(
-        width: 84,
+        // 112：图标 + 文字 + 48dp 删除按钮，避免 RenderFlex 溢出。
+        width: 112,
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             const Icon(Icons.check_circle, size: 16, color: Colors.green),
             const SizedBox(width: 4),
             const Text('使用中', style: TextStyle(fontSize: 12)),
-            IconButton(
-              onPressed: () => _confirmDelete(mp),
-              icon: const Icon(Icons.delete_outline, size: 16),
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(),
+            AppIconButton(
+              icon: Icons.delete_outline,
               tooltip: '删除',
+              iconSize: 18,
+              onPressed: () => _confirmDelete(mp),
             ),
           ],
         ),
@@ -843,42 +867,40 @@ class _ModelCardState extends ConsumerState<_ModelCard> {
     }
     if (downloaded) {
       return SizedBox(
-        width: 84,
+        // 132：「使用」按钮 + 48dp 删除按钮（均满足最小触控目标）。
+        width: 132,
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            FilledButton(
-              onPressed: () => _use(mp),
-              style: FilledButton.styleFrom(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              ),
-              child: const Text('使用', style: TextStyle(fontSize: 12)),
+            AppButton.compact(
+              label: '使用',
+              logName: '切换模型',
+              labelStyle: const TextStyle(fontSize: 12),
+              onPressedAsync: () => _use(mp),
             ),
-            IconButton(
-              onPressed: () => _confirmDelete(mp),
-              icon: const Icon(Icons.delete_outline, size: 16),
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(),
+            AppIconButton(
+              icon: Icons.delete_outline,
               tooltip: '删除',
+              iconSize: 18,
+              onPressed: () => _confirmDelete(mp),
             ),
           ],
         ),
       );
     }
     return SizedBox(
-      width: 84,
+      width: 96,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: <Widget>[
-          FilledButton(
-            onPressed: suitable ? () => _download(mp) : null,
-            style: FilledButton.styleFrom(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            ),
-            child: const Text('下载', style: TextStyle(fontSize: 12)),
+          AppButton.compact(
+            label: '下载',
+            logName: '下载模型',
+            labelStyle: const TextStyle(fontSize: 12),
+            isDisabled: !suitable,
+            // 内部网络门禁（移动网络/大文件确认）由 _download 处理。
+            onPressedAsync: () => _download(mp),
           ),
           if (!suitable)
             Padding(
@@ -1001,28 +1023,38 @@ class _ModelCardState extends ConsumerState<_ModelCard> {
           style: Theme.of(context).textTheme.bodySmall,
         ),
         const SizedBox(height: 4),
-        Row(
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          alignment: WrapAlignment.start,
           children: <Widget>[
             if (paused)
-              FilledButton.tonal(
-                onPressed: () => mp.resumeDownload(info),
-                child: const Text('继续', style: TextStyle(fontSize: 12)),
+              AppButton.compact(
+                label: '继续',
+                logName: '继续下载',
+                variant: AppButtonVariant.tonal,
+                onPressedAsync: () => mp.resumeDownload(info),
               )
             else
-              OutlinedButton(
+              AppButton.compact(
+                label: '暂停',
+                logName: '暂停下载',
+                variant: AppButtonVariant.outlined,
                 onPressed: () => mp.pauseDownload(info.id),
-                child: const Text('暂停', style: TextStyle(fontSize: 12)),
               ),
-            const SizedBox(width: 8),
-            TextButton(
-              onPressed: () => mp.cancelDownload(info.id),
-              child: const Text('取消', style: TextStyle(fontSize: 12)),
+            AppButton.compact(
+              label: '取消',
+              logName: '取消下载',
+              variant: AppButtonVariant.text,
+              onPressedAsync: () => mp.cancelDownload(info.id),
             ),
-            const Spacer(),
             if (paused)
-              Text(
-                '已保留下载内容，可续传',
-                style: Theme.of(context).textTheme.bodySmall,
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(
+                  '已保留下载内容，可续传',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
               ),
           ],
         ),
@@ -1031,6 +1063,7 @@ class _ModelCardState extends ConsumerState<_ModelCard> {
   }
 
   Future<void> _download(ModelProvider mp) async {
+    AppLog.i('download', '请求下载 ${info.name} (${info.sizeMb}MB)');
     // 下载前网络门禁：移动网络 / 探测不可用 / 大文件必须用户确认；
     // 选「仅 WiFi 下载」→ 入队（连上 WiFi 自动开始），本次不下载。
     final DownloadGate gate = await confirmDownloadWithNetworkGate(
@@ -1041,7 +1074,13 @@ class _ModelCardState extends ConsumerState<_ModelCard> {
     );
     if (!mounted) return;
     if (gate != DownloadGate.proceed) return;
-    await mp.startDownload(info);
+    await runGuarded(
+      context,
+      () => mp.startDownload(info),
+      tag: 'download',
+      failureMessage: '下载启动失败，请重试',
+      retry: () => mp.startDownload(info),
+    );
     if (!mounted) return;
     final ModelDownloadStatus s = mp.statusOf(info.id);
     if (s == ModelDownloadStatus.completed) {
@@ -1074,16 +1113,16 @@ class _ModelCardState extends ConsumerState<_ModelCard> {
         title: const Text('删除模型'),
         content: Text('确定删除「${info.name}」？删除后需重新下载才能再次使用。'),
         actions: <Widget>[
-          TextButton(
+          AppButton.compact(
+            label: '取消',
+            variant: AppButtonVariant.text,
             onPressed: () => Navigator.pop(c, false),
-            child: const Text('取消'),
           ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(c).colorScheme.error,
-            ),
+          AppButton.compact(
+            label: '删除',
+            variant: AppButtonVariant.danger,
+            logName: '删除模型',
             onPressed: () => Navigator.pop(c, true),
-            child: const Text('删除'),
           ),
         ],
       ),
