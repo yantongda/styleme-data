@@ -145,7 +145,14 @@ class RecommendationEngine {
   Future<List<Outfit>> _ruleEngineRecommend(
     RecommendationRequest request,
   ) async {
-    final List<WardrobeItem> candidates = _ruleFilter(request);
+    final List<WardrobeItem> filtered = _ruleFilter(request);
+    // 候选无法组套（单一分类）时逐级放宽季节限制；此为真实缺陷修复——
+    // 否则小衣橱 + 季节过滤会直接抛「没有生成有效推荐」。
+    final List<WardrobeItem> candidates =
+        relaxFiltersForComposability(request, filtered) ?? filtered;
+    if (candidates.isEmpty) {
+      throw const RecommendationException('没有生成有效推荐，请重试');
+    }
     // 候选单品映射为 LLM Prompt 同款 JSON，保证组套逻辑统一。
     final List<Map<String, dynamic>> candidateJson = candidates
         .map((WardrobeItem it) => <String, dynamic>{
@@ -183,7 +190,23 @@ class RecommendationEngine {
   ///
   /// 过滤结果非空即采用；仅当过滤后为空时逐级放宽（先只做场合过滤，
   /// 再回退全部），避免极端小衣橱时无法推荐。
+  ///
+  /// **注意**：本方法只保证「候选非空」，不保证候选**可组套**（组套要求至少
+  /// 覆盖 2 个分类，见 [LocalLlm.buildRuleOutfits]）。小衣橱在季节过滤后可能
+  /// 只剩单一分类（如夏季只有 top/bottom/shoes，无 outer），此时需由
+  /// [relaxFiltersForComposability] 进一步放宽。
   List<WardrobeItem> _ruleFilter(RecommendationRequest request) {
+    return _ruleFilterWith(request, applySeason: true);
+  }
+
+  /// 规则过滤（可控是否施加季节过滤）。
+  ///
+  /// [applySeason] 为 false 时跳过季节判定，用于「季节过滤导致候选无法组套」
+  /// 时的第二级放宽。
+  List<WardrobeItem> _ruleFilterWith(
+    RecommendationRequest request, {
+    required bool applySeason,
+  }) {
     final String season = currentSeason(DateTime.now());
     final int? temp = _parseTemp(request.weather);
     final String weather = request.weather;
@@ -195,7 +218,8 @@ class RecommendationEngine {
       if (!it.isActive) return false;
       if (it.status != kStatusClean) return false;
       // 季节：明确指定且与当前季节不符则排除（'all' 四季皆宜）。
-      if (it.season.isNotEmpty &&
+      if (applySeason &&
+          it.season.isNotEmpty &&
           it.season != 'all' &&
           it.season != season) {
         return false;
@@ -238,6 +262,39 @@ class RecommendationEngine {
   bool _isLeatherShoe(WardrobeItem it) {
     if (it.category != 'shoes') return false;
     return it.subcategory == 'leather' || it.material.contains('皮革');
+  }
+
+  /// 第二级放宽：**候选无法组套时**逐步放开季节限制。
+  ///
+  /// 动机（真实缺陷）：夏季穿羽绒服的请求会被 `_ruleFilter` 的季节规则正确
+  /// 排除，但如果同时把「T恤/短裤/球鞋」写在同一个极小衣橱里，剩余候选只有
+  /// top/bottom/shoes 三类且**无 outer**，[LocalLlm.buildRuleOutfits] 仍可组套；
+  /// 而当候选被压到**单一分类**（nonEmpty < 2）时会返回空，导致
+  /// [recommend] 抛出「没有生成有效推荐，请重试」——用户看到的是失败，
+  /// 而不是「换一套」。
+  ///
+  /// 处理：先按「去掉季节限制、保留天气+场合」重试；仍无法组套时返回 null，
+  /// 由调用方决定是否兜底。**天气硬约束（雨天皮鞋 / 高温羽绒服）永不放开**。
+  ///
+  /// 返回：可直接组套的候选；无法组套返回 null。
+  List<WardrobeItem>? relaxFiltersForComposability(
+    RecommendationRequest request,
+    List<WardrobeItem> primary,
+  ) {
+    if (_canCompose(primary)) return primary;
+    // 放宽：去掉季节限制（天气 / 场合 / 状态约束保留）。
+    final List<WardrobeItem> noSeason =
+        _ruleFilterWith(request, applySeason: false);
+    if (_canCompose(noSeason)) return noSeason;
+    return null;
+  }
+
+  /// 候选是否可组套：至少覆盖 2 个非空分类（与 [LocalLlm.buildRuleOutfits]
+  /// 的 `nonEmpty.length < 2` 判据保持一致）。
+  bool _canCompose(List<WardrobeItem> candidates) {
+    final Set<String> categories =
+        candidates.map((WardrobeItem it) => it.category).toSet();
+    return categories.length >= 2;
   }
 
   /// 场合适配：运动场合排除高跟鞋/皮鞋；正式场合排除拖鞋/短裤等。
