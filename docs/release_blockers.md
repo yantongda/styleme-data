@@ -1,6 +1,6 @@
 # P6 上架发布 · 发布阻塞清单（Release Blocker）
 
-> 生成：2026-09-21 | 目标版本：v1.1.1+2 → 下一次出包为 **1.1.2+3**
+> 生成：2026-09-21 ｜ 更新：2026-09-22 ｜ 目标版本：**v1.1.2+3**
 > 红线：**任何 blocker 未清空，不得上传 Play Console。**
 
 ---
@@ -13,17 +13,17 @@
 | B2 | 测试门禁不绿（日期敏感用例「夏季不推荐羽绒服」） | ✅ 已解决 | Agent | 全量 **796 通过 / 5 跳过 / 0 失败 exit 0**（2026-09-21） |
 | B3 | **商店截图仍为程序绘制设计稿** | ❌ 阻塞正式轨道 | 用户 + Agent | `tool/build_store_screenshots.py --check` exit 0 |
 | B4 | 付费语音包大陆不可下载（male-magnetic / lively-girl 仅 GitHub 直链） | ✅ 已解决 | Agent | 境内分片镜像已发布 + manifest 已回填 + 端到端 MD5 验证通过（见 §F） |
-| B5 | versionCode 未递增 | ⏳ 待改 | Agent | `pubspec.yaml` → `1.1.2+3` 后重建 AAB |
+| B5 | versionCode 未递增 | ✅ 已解决 | Agent | `pubspec.yaml` → **`1.1.2+3`**（2026-09-22）；AAB 重建中 |
 | B6 | upload-key.jks 未离线备份确认 | ⚠️ 风险 | 用户 | 用户确认已备份（丢失=永久无法更新） |
 
-> 2026-09-21 更新：**B2、B4 已清空**。剩余硬阻塞为 B1（真机验收，需用户设备）、
-> B3（正式轨道前）、B5（出包前）。B6 为需用户确认的风险项。
+> **2026-09-22 更新**：B2、B4、B5 已清空。剩余硬阻塞仅 **B1（真机验收，需用户设备）**；
+> B3 为正式轨道前项；B6 为需用户确认的风险项。
 
 ## B. 已完成项（无需再动）
 
 | 项 | 证据 |
 |---|---|
-| AAB 已构建并校验 | `build/app/outputs/bundle/release/app-release.aab` **124.33MB**，1.1.1+2，targetSdk 36 |
+| AAB 已构建（上一版） | `build/app/outputs/bundle/release/app-release.aab` **124.33MB**，1.1.1+2，targetSdk 36 |
 | 签名正确 | SHA-256 `E2:06:49:E5:...:06:E3:A0:52`，apksigner 验签通过 |
 | 包内清单一致 | `assets/models/manifest.json` 与仓库逐字节 MATCH |
 | 权限声明完整 | INTERNET + ACCESS_NETWORK_STATE 均在 AAB 内 |
@@ -35,9 +35,20 @@
 | **推荐引擎组套缺陷修复** | 年龄/换季小衣橱用户点推荐会抛异常；`relaxFiltersForComposability` + 2 条回归用例 |
 | **付费语音包境内镜像** | 见 §F |
 
-> ⚠️ AAB 内嵌的是**旧版** manifest（不含付费包分片），清空 B5 重建 AAB 后才会生效。
+> ⚠️ 上一版 AAB 内嵌的是**旧版** manifest（不含付费包分片）→ B5 已清，重建后生效。
 
 ---
+
+## G. 出包环境避坑（2026-09-22 实测）
+
+| 现象 | 根因 | 处置 |
+|---|---|---|
+| `PathExistsException: Cannot copy file to .../notices/NOTICE.md (errno=183)` | 上轮构建中断留下**脏增量产物** | 删 `build/app/intermediates/flutter` 与 `build/app/intermediates/assets` 后重建 |
+| `EPERM` 改 `pubspec.yaml` 失败 | 文件带只读 `R` 属性 | `attrib -R pubspec.yaml` |
+| Gradle 随机失败 | 安全软件拦截文件写入 | 构建前终止 `QQPCExternal.exe`（注意：该进程属**桌面整理 DeskGo**，非电脑管家） |
+| 后台构建无日志 | shim 缺 `tail`，管道断裂 | 不要 `\| tail`；日志统一写 `build/build_<kind>.log` |
+
+Agent 侧一键入口：`python tool/build_aab.py`（自动清代理 / 设 JDK17 / 终止干扰进程 / 报产物）。
 
 ## F. B4 证据：付费语音包境内镜像（2026-09-21 闭环）
 

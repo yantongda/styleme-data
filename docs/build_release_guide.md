@@ -1,20 +1,20 @@
 # StyleMe 打包发布构建指南
 
-> 适用版本：v0.1.0+1（提审首个版本）
+> 适用版本：v1.1.2+3（当前在版）
 > 环境：Flutter 3.47.0 / Dart 3.13.0
 
 ---
 
 ## 一、版本号约定
 
-- `pubspec.yaml` 顶部 `version: 0.1.0+1` 中：
-  - `0.1.0` = 版本名（versionName，iOS CFBundleShortVersionString & Android versionName）
-  - `1` = 版本号（versionCode，iOS CFBundleVersion & Android versionCode）
+-  顶部  中：
+  -  = 版本名（versionName，iOS CFBundleShortVersionString & Android versionName）
+  -  = 版本号（versionCode，iOS CFBundleVersion & Android versionCode）
 - 每次提审递增 `versionCode`，`versionName` 按产品节奏更新。
 
 ```yaml
 # pubspec.yaml
-version: 0.1.0+1  # ← 改这里即可
+version: 1.1.2+3  # ← 改这里即可
 ```
 
 构建后 Android / iOS 字段自动同步（由 Flutter Gradle / Xcode 插件读取）。
