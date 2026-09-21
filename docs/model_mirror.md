@@ -14,8 +14,10 @@
 |---|---|---|---|---|
 | ASR（流式 Zipformer zh 14M） | `sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23.tar.bz2` | 73,748,274 B | 3 片（26/26/18.33 MB） | `2f03840950c3d1aa859e3b21ade3441b` |
 | TTS（VITS zh-ll） | `sherpa-onnx-vits-zh-ll.tar.bz2` | 118,840,292 B | 5 片（26×4 + 9.33 MB） | `e3c2351c7befe20e2050445bfc94c74f` |
+| 语音包 `male-magnetic`（付费） | `vits-zh-hf-fanchen-wnj.tar.bz2` | 119,159,130 B | 5 片（26×4 + 9.64 MB） | `796fea9d738d65ea99e1ac99471dca5c` |
+| 语音包 `lively-girl`（赞助免费） | `vits-zh-hf-fanchen-C.tar.bz2` | 119,326,431 B | 5 片（26×4 + 9.80 MB） | `2629ec8197d4d2c560e2596517a19880` |
 
-清单（`assets/models/manifest.json`）中这两项的 `download_parts` / `part_sizes` /
+清单（`assets/models/manifest.json`）中各项的 `download_parts` / `part_sizes` /
 `size_bytes` / `md5` 即对应上表；`download_urls` 保留 GitHub 直链作为**境外**备用源。
 
 ## 2. 为什么必须「分片」
@@ -90,6 +92,45 @@ hf-mirror 上有同一模型的**原始文件**（非归档），速度 5–13 M
 用 `tarfile` 打包为 `tar.bz2`（保持 `dict/` 等子目录结构）后即可上传。注意 TTS 官方
 归档还含 `espeak-ng-data`（仅供中英混读），本镜像未包含；中文合成不受影响，
 App 侧关键文件校验只要求 `tokens.txt` + `model.onnx`/`vits.onnx`。
+
+### 5.1 付费语音包（fanchen 系列）的取法 —— 2026-09-21 实测
+
+fanchen 系列（`male-magnetic` / `lively-girl`）**不在 hf-mirror 上**，只能从
+GitHub Releases 取：`https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/<file>`。
+
+**源可用性串行探测结果**（8 个候选，逐个试，避免并发触发进程被杀）：
+
+| 源 | 结果 |
+|---|---|
+| `ghproxy.net` | ✅ 可用，0.03–0.10 MB/s（唯一的可用源） |
+| `gh-proxy.com` / `ghfast.top` / `hub.gitmirror.com` / `ghproxy.cc` / `moeyy.xyz` 等 | ❌ 超时 / TLS 证书错误 / 403 |
+
+0.03 MB/s 意味着 119MB 需 40+ 分钟 —— **必须支持断点重试**，不能靠单次长连接赌运气。
+
+**两条硬教训（都是「长度对 ≠ 内容对」的变体）**：
+
+1. **单发下载会静默截断**。响应头声明 `Content-Length: 119159130`，实际在 ~9MB 处
+   静默关闭连接，而 `urllib` **不抛任何异常**。→ 下载完必须比对实际字节数，
+   且**不能单发**，要分片（26MB）+ 逐片长度断言 + 重试。
+2. **并发写污染（最隐蔽）**。两个进程同时写同一输出文件，各自从「已有字节数」续传，
+   结果是**文件达到 119,159,130 字节、长度完全正确，内容却是交错垃圾**。
+   → 长度正确**不是**完成信号。对策：
+   - 输出文件加 `O_CREAT|O_EXCL` 锁，让「两进程写同一文件」这一状态**不可表示**；
+   - 每次写入后断言 `os.path.getsize(out) == done`，漂移立刻报错退出。
+
+**工具入口**：
+
+```bash
+# 单文件健壮下载（分片 + 续传 + 文件锁 + 漂移检测 + MD5）
+python tool/robust_fetch.py --url <url> --out <path> --expect-bytes <n> --md5 <hex>
+
+# 两个付费包顺序编排（单进程，日志写 build/fetch_<name>.log）
+python tool/fetch_premium_voice_packs.py
+```
+
+**端到端验证结果（2026-09-21）**：从 Gitee 匿名下载 10 个分片 → 拼接 → MD5 双包
+均 OK，速度 **~1.95 MB/s**（比 GitHub 代理快约 65 倍）；`tarfile.open(p,'r:bz2')`
+解析两包各 23 个成员（含 `dict/` 子目录）全部正常。
 
 ## 6. HarmonyOS（OHOS）侧
 
@@ -186,3 +227,7 @@ STYLEME_NET_TEST=1 flutter test test/model_download_network_test.dart --plain-na
 
 实测结果（2026-09-20）：ASR 3 片 70.3MB/36s、TTS 5 片 113.3MB/58s，两者 MD5 校验通过，
 解压后 ASR 得 4 个关键文件、TTS 得 `model.onnx` + `tokens.txt`，即 App 真实链路全通。
+
+实测结果（2026-09-21，追加镜像后的回归）：全量 `796 通过 / 5 跳过 / 0 失败`
+（`build/test_after_mirror.log`）；`tool/check_ohos_manifest.py` **41 checks / 0 FAIL / 1 WARN**；
+`test/voice_pack_test.dart` 24/24 通过。付费包境内镜像（分片回填 manifest）无回归。

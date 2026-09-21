@@ -10,11 +10,14 @@
 | # | Blocker | 状态 | 责任方 | 完成判据 |
 |---|---|---|---|---|
 | B1 | **真机验收未执行**（`adb devices` 为空） | ❌ 阻塞 | 用户 | `docs/device_acceptance_guide.md` §1–§6 全过 |
-| B2 | **1 项测试失败**（日期敏感用例「夏季不推荐羽绒服」） | ❌ 阻塞门禁 | Agent | 全量测试绿（或改为注入固定季节后绿） |
+| B2 | 测试门禁不绿（日期敏感用例「夏季不推荐羽绒服」） | ✅ 已解决 | Agent | 全量 **796 通过 / 5 跳过 / 0 失败 exit 0**（2026-09-21） |
 | B3 | **商店截图仍为程序绘制设计稿** | ❌ 阻塞正式轨道 | 用户 + Agent | `tool/build_store_screenshots.py --check` exit 0 |
-| B4 | 付费语音包大陆不可下载（male-magnetic / lively-girl 仅 GitHub 直链） | ⚠️ 风险 | 用户提供 Gitee token | 补境内分片镜像 + 回填 manifest |
+| B4 | 付费语音包大陆不可下载（male-magnetic / lively-girl 仅 GitHub 直链） | ✅ 已解决 | Agent | 境内分片镜像已发布 + manifest 已回填 + 端到端 MD5 验证通过（见 §F） |
 | B5 | versionCode 未递增 | ⏳ 待改 | Agent | `pubspec.yaml` → `1.1.2+3` 后重建 AAB |
 | B6 | upload-key.jks 未离线备份确认 | ⚠️ 风险 | 用户 | 用户确认已备份（丢失=永久无法更新） |
+
+> 2026-09-21 更新：**B2、B4 已清空**。剩余硬阻塞为 B1（真机验收，需用户设备）、
+> B3（正式轨道前）、B5（出包前）。B6 为需用户确认的风险项。
 
 ## B. 已完成项（无需再动）
 
@@ -28,6 +31,29 @@
 | 商店图标 / 功能图 | `store_assets/icon_512.png`、`icon_1024.png`、`feature_graphic.png` ✅ |
 | 提审资料清单 | `docs/store_submission.md`（权限→数据安全表单、文案、分级、步骤） |
 | 红线测试 | `offline_red_line_test.dart` 6/6 通过 |
+| **CI 质量门禁** | `.github/workflows/quality-gate.yml`：analyze / red-line / test / build-apk；此前 push 到 master 无任何验证 |
+| **推荐引擎组套缺陷修复** | 年龄/换季小衣橱用户点推荐会抛异常；`relaxFiltersForComposability` + 2 条回归用例 |
+| **付费语音包境内镜像** | 见 §F |
+
+> ⚠️ AAB 内嵌的是**旧版** manifest（不含付费包分片），清空 B5 重建 AAB 后才会生效。
+
+---
+
+## F. B4 证据：付费语音包境内镜像（2026-09-21 闭环）
+
+| 项 | 证据 |
+|---|---|
+| 镜像位置 | Gitee `models-v1` 发行版，10 个分片（两包 × 5 片） |
+| 分片清单 | `male-magnetic` 119,159,130 B / md5 `796fea9d738d65ea99e1ac99471dca5c`；`lively-girl` 119,326,431 B / md5 `2629ec8197d4d2c560e2596517a19880` |
+| manifest 回填 | `download_parts` / `part_sizes` / `size_bytes` / `md5` 已写入；`download_urls` 保留 GitHub 直链作境外备用 |
+| 端到端验证 | 匿名下载 10 分片 → 拼接 → **MD5 双包均 OK**，**~1.95 MB/s**（比 GitHub 代理快约 65 倍） |
+| 内容验证 | `tarfile.open(p,'r:bz2')` 两包各解析 23 个成员（含 `dict/` 子目录）全部正常 |
+| 一致性 | `tool/check_ohos_manifest.py` **41 checks / 0 FAIL / 1 WARN**（付费包 2 个 WARN 已消除） |
+| 语音包测试 | `test/voice_pack_test.dart` 24/24 通过 |
+| 全量回归 | **796 通过 / 5 跳过 / 0 失败**（`build/test_after_mirror.log`） |
+| 工具 | `tool/robust_fetch.py`（分片+文件锁+漂移检测）、`tool/fetch_premium_voice_packs.py`（顺序编排） |
+
+> 取源详情与两个隐蔽陷阱（单发静默截断、并发写污染）见 `docs/model_mirror.md` §5.1。
 
 ## C. 发布轨道策略
 
@@ -36,8 +62,10 @@
    ↓ 验证模型下载全链路稳定
 封闭测试(closed testing)
    ↓
-生产灰度(10% → 50% → 100%)  ← 前须清空 B3(真机截图) + B4
+生产灰度(10% → 50% → 100%)  ← 前须清空 B3(真机截图)
 ```
+
+> B4 已于 2026-09-21 清空，不再阻塞正式轨道。
 
 ## D. 出包命令（清空 B5 后）
 

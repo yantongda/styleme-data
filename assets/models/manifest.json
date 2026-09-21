@@ -182,7 +182,21 @@
       ],
       "archive_type": "tar.bz2",
       "size_bytes": 119159130,
-      "md5": ""
+      "md5": "796fea9d738d65ea99e1ac99471dca5c",
+      "download_parts": [
+        "https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/vits-zh-hf-fanchen-wnj.tar.bz2.001",
+        "https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/vits-zh-hf-fanchen-wnj.tar.bz2.002",
+        "https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/vits-zh-hf-fanchen-wnj.tar.bz2.003",
+        "https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/vits-zh-hf-fanchen-wnj.tar.bz2.004",
+        "https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/vits-zh-hf-fanchen-wnj.tar.bz2.005"
+      ],
+      "part_sizes": [
+        27262976,
+        27262976,
+        27262976,
+        27262976,
+        10107226
+      ]
     },
     {
       "id": "lively-girl",
@@ -208,7 +222,21 @@
       ],
       "archive_type": "tar.bz2",
       "size_bytes": 119326431,
-      "md5": ""
+      "md5": "2629ec8197d4d2c560e2596517a19880",
+      "download_parts": [
+        "https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/vits-zh-hf-fanchen-C.tar.bz2.001",
+        "https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/vits-zh-hf-fanchen-C.tar.bz2.002",
+        "https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/vits-zh-hf-fanchen-C.tar.bz2.003",
+        "https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/vits-zh-hf-fanchen-C.tar.bz2.004",
+        "https://gitee.com/yan-tongda/styleme-models/releases/download/models-v1/vits-zh-hf-fanchen-C.tar.bz2.005"
+      ],
+      "part_sizes": [
+        27262976,
+        27262976,
+        27262976,
+        27262976,
+        10274527
+      ]
     },
     {
       "id": "system-default",
