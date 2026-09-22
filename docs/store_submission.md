@@ -1,18 +1,32 @@
-# StyleMe · Google Play 提审资料清单（v1.1.1+2）
+# StyleMe · Google Play 提审资料清单（v1.1.2+3）
 
 > 目标：从「本地能构建」到「Play Console 可提交」的全部物料与待办。
 > 当前策略：**先发 internal testing（内部测试轨道）**，验证真实安装与模型下载链路后再申请正式发布。
+> 最后更新：**2026-09-22**
 
 ## 1. 产物
 
 | 项 | 值 |
 |---|---|
-| 文件 | `build/app/outputs/bundle/release/app-release.aab`（**124.33 MB**，2026-09-20 已构建并校验） |
-| 构建 | `flutter build appbundle --release --no-pub`（本机配方见 `tool/build_apk.bat` 头注） |
-| 校验 | ① 上传密钥签名（SHA-256 与上表一致）② ABI 三拆分（Play 按设备下发）③ 包内 manifest 与仓库逐字节一致（ASR/TTS 分片 md5 均为 tar.bz2 镜像值）④ arm64 原生库齐全（llama/mtmd/ggml/onnxruntime/sherpa/sqlcipher/OpenCL） |
-| versionName / versionCode | 1.1.1 / 2 |
+| 文件 | `build/app/outputs/bundle/release/app-release.aab`（**124.83 MB**，2026-09-22 构建，exit 0） |
+| 构建 | `python tool/build_aab.py`（Agent 入口）／用户终端 `flutter build appbundle --release --no-pub` |
+| versionName / versionCode | **1.1.2 / 3** |
 | targetSdk / minSdk | 36 / 24 |
 | 签名 | `android/app/upload-key.jks`（alias `upload`；缺 keystore 时自动回退 debug，**上架必须用 upload key**） |
+| sha256（前 32 位） | `3d8d30848628db3fab0eb9bc9be60f04` |
+
+**包内校验（2026-09-22 实测）**：
+
+| 检查项 | 结果 |
+|---|---|
+| versionCode / versionName / package | `3` / `1.1.2` / `com.styleme.app` ✅ |
+| 签名条目 | `META-INF/UPLOAD.SF`、`UPLOAD.RSA` 就位 ✅ |
+| 权限 | INTERNET / ACCESS_NETWORK_STATE / CAMERA / RECORD_AUDIO 均在 ✅ |
+| **manifest 语音包分片** | `builtin-female` 5 片、`male-magnetic` 5 片（119159130 / `796fea9d…`）、`lively-girl` 5 片（119326431 / `2629ec81…`）✅ |
+| ABI | arm64 原生库齐全（llama/mtmd/ggml/onnxruntime/sherpa/sqlcipher/OpenCL） |
+
+> 版本读取工具：`python tool/read_aab_version.py`（AAB 的 `AndroidManifest.xml` 是
+> **protobuf** 而非 AXML，不能用 `strings`/正则读版本号）。
 
 上传密钥指纹（Play Console → 设置 → 应用签名 → 「上传密钥证书」校验用）：
 
@@ -33,11 +47,16 @@ CN     : CN=StyleMe, OU=StyleMe, O=StyleMe, L=Beijing, ST=Beijing, C=CN
 | `RECORD_AUDIO` | 语音指令（本地识别） | 不收集、不共享 |
 | `READ_MEDIA_IMAGES` / `READ_EXTERNAL_STORAGE(≤32)` | 选择相册衣物照片（仅本地） | 不收集、不共享 |
 | `POST_NOTIFICATIONS` | 洗护提醒（本地通知） | 不收集、不共享 |
-| `INTERNET` + `ACCESS_NETWORK_STATE` | **可选**模型下载（Gitee/ModelScope 公开 CDN）与趋势数据（默认关闭） | 不收集个人信息；仅 GET 下载公开文件 |
+| `INTERNET` + `ACCESS_NETWORK_STATE` | **可选**模型下载（Gitee 公开 CDN）与趋势数据（默认关闭） | 不收集个人信息；仅 GET 下载公开文件 |
 | `VIBRATE` | 拍照反馈 | — |
 
 表单结论：**「不收集、不共享任何用户数据」**；应用零账号、零分析 SDK、零第三方跟踪
 （`test/offline_red_line_test.dart` 在 CI 中强制扫描网络调用面）。
+
+**关于应用内付款**：应用含「赞助/购买语音包」入口，代码走 `PurchaseGateway`
+（debug 为模拟实现，release 为 `NativeIap` 桩且返回 false）。**当前版本未接入任何
+真实支付渠道**（无 Google Play Billing），因此表单按「无应用内购买」填写。
+若后续接入 Play Billing，须同步更新数据安全表单与内容分级答案。
 
 ## 3. 隐私政策
 
@@ -55,8 +74,12 @@ CN     : CN=StyleMe, OU=StyleMe, O=StyleMe, L=Beijing, ST=Beijing, C=CN
 |---|---|---|
 | 应用图标 | 512×512 PNG（32-bit） | ✅ `store_assets/icon_512.png`（全出血、全不透明；1024 源图同目录） |
 | 功能图 Feature graphic | 1024×500 JPG/PNG | ✅ `store_assets/feature_graphic.png`（中文文案正式版） |
-| 手机截图 | ≥2 张（建议 4–8 张，9:16） | ⚠️ `store_assets/screenshot_1~5.png`（1080×1920 设计稿示意，internal testing 可用；正式轨道前建议真机替换：`tool/build_store_screenshots.py` 6 槽位 + `--ingest`） |
+| 手机截图 | ≥2 张（建议 4–8 张，9:16） | ⚠️ `store_assets/screenshot_1~5.png`（1080×1920 设计稿示意，internal testing 可用）。**门禁实测（2026-09-22）：0 ready / 6 missing**，需真机替换后再走正式轨道 |
 | 7 英寸平板截图 | 可选 | 暂缓 |
+
+> 真机截图管线：`adb exec-out screencap -p > screenshots_raw/<slot>.png` →
+> `python tool/build_store_screenshots.py --check` 应 exit 0。
+> 6 个槽位：`01_wardrobe` / `02_recommend` / `03_voice` / `04_tryon` / `05_care` / `06_mirror`。
 
 > 素材再生成：`python tool/gen_store_assets.py`（详见 `store_assets/README.md`，含 RGBA 半透明绘制坑位记录）。
 
@@ -77,13 +100,18 @@ CN     : CN=StyleMe, OU=StyleMe, O=StyleMe, L=Beijing, ST=Beijing, C=CN
 ## 7. 提交步骤
 
 1. Play Console → 创建应用（名称/语言/应用或游戏/免费）。
-2. 「内部测试」轨道 → 上传 `app-release.aab`。
+2. 「内部测试」轨道 → 上传 `app-release.aab`（**1.1.2+3**）。
 3. 完善：商店资料（§4/§5）、内容分级问卷（§6）、数据安全（§2）、隐私政策 URL（§3）。
-4. 内部测试名单加自己的 Gmail → 手机安装 → **验证模型下载全链路**（Gitee 分片 + 断点续传）。
+4. 内部测试名单加自己的 Gmail → 手机安装 → **验证模型下载全链路**：
+   - 免费包：ASR（3 片）+ TTS（5 片）走 Gitee 分片
+   - **付费/赞助包：`male-magnetic`（5 片）、`lively-girl`（5 片）——本次镜像的主要验证目标**
+   - 期间测断点续传（暂停/恢复/取消）
 5. 通过后再推进「正式版」轨道（需补充:生产轨道说明与更多截图）。
 
 ## 8. 已知风险
 
 - **首次上传后不能改包名**：`com.styleme.app` 已固化。
-- **versionCode 必须递增**：下次出包记得升 `pubspec.yaml` 的 `+N`。
+- **versionCode 必须单调递增**：本次为 `3`，下次出包必须 ≥ `4`。
 - 中国大陆网络下 Play Console 网页可能不稳定——素材上传可换网络环境操作。
+- 出包环境避坑（脏增量构建 / 只读属性 / 干扰进程）见 `docs/release_blockers.md` §G。
+
