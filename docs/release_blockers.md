@@ -13,8 +13,9 @@
 | B2 | 测试门禁不绿（日期敏感用例「夏季不推荐羽绒服」） | ✅ 已解决 | Agent | 全量 **796 通过 / 5 跳过 / 0 失败 exit 0**（2026-09-21） |
 | B3 | **商店截图仍为程序绘制设计稿** | ❌ 阻塞正式轨道 | 用户 + Agent | `tool/build_store_screenshots.py --check` exit 0 |
 | B4 | 付费语音包大陆不可下载（male-magnetic / lively-girl 仅 GitHub 直链） | ✅ 已解决 | Agent | 境内分片镜像已发布 + manifest 已回填 + 端到端 MD5 验证通过（见 §F） |
-| B5 | versionCode 未递增 | ✅ 已解决 | Agent | `pubspec.yaml` → **`1.1.2+3`**（2026-09-22）；AAB 重建中 |
+| B5 | versionCode 未递增 | ✅ 已解决 | Agent | `pubspec.yaml` → **`1.1.2+3`**（2026-09-22）；AAB + 3 个 APK 分包已重建并全项校验 PASS（见 §H） |
 | B6 | upload-key.jks 未离线备份确认 | ⚠️ 风险 | 用户 | 用户确认已备份（丢失=永久无法更新） |
+| B7 | **APK 冒烟包已产出**（新增） | ✅ 已解决 | Agent | 3 个 ABI 分包全部 PASS，版本/权限/签名逐项核对（见 §H） |
 
 > **2026-09-22 更新**：B2、B4、B5 已清空。剩余硬阻塞仅 **B1（真机验收，需用户设备）**；
 > B3 为正式轨道前项；B6 为需用户确认的风险项。
@@ -47,6 +48,36 @@
 | `EPERM` 改 `pubspec.yaml` 失败 | 文件带只读 `R` 属性 | `attrib -R pubspec.yaml` |
 | Gradle 随机失败 | 安全软件拦截文件写入 | 构建前终止 `QQPCExternal.exe`（注意：该进程属**桌面整理 DeskGo**，非电脑管家） |
 | 后台构建无日志 | shim 缺 `tail`，管道断裂 | 不要 `\| tail`；日志统一写 `build/build_<kind>.log` |
+
+---
+
+## H. APK 分包产物与校验（2026-09-22）
+
+构建：`python tool/build_aab.py --apk` → `build/app/outputs/flutter-apk/`（`--split-per-abi`）。
+
+| 分包 | 体积 | sha256（前 16 位） | versionCode |
+|---|---|---|---|
+| `app-armeabi-v7a-release.apk` | 41.96 MB | `2e9baaa23cc15b32` | 1003 |
+| `app-arm64-v8a-release.apk` | 59.29 MB | `9a3fa4d8af047ee6` | 2003 |
+| `app-x86_64-release.apk` | 58.95 MB | `fda04d023f973815` | 4003 |
+
+三个包**全部 PASS**，逐项核对：
+
+- `versionName` = `1.1.2`、`package` = `com.styleme.app`、`minSdk` = 24、`targetSdk` = 36
+- 权限 9 项，与白名单**完全一致**（无越权、无缺失）：
+  `INTERNET` / `ACCESS_NETWORK_STATE` / `CAMERA` / `RECORD_AUDIO` / `MODIFY_AUDIO_SETTINGS` /
+  `POST_NOTIFICATIONS` / `READ_MEDIA_IMAGES` / `READ_EXTERNAL_STORAGE` / `VIBRATE`
+- 签名：**APK Signature Scheme v2/v3**（`APK Sig Block 42`）；无 v1 `META-INF/*.SF`，属正常
+- `assets/models/manifest.json` 存在
+
+**versionCode 的 ABI 偏移（重要，实测）**：`--split-per-abi` 会给每个分包叠加 ABI 权重，
+`1000 / 2000 / 4000` 分别对应 `armeabi-v7a / arm64-v8a / x86_64`，真实值 = `1000n + buildNumber`。
+AAB 内不含偏移，仍是 `3`。核对 versionCode 时**必须按 ABI 换算**，否则会误判为错值。
+
+一键复核：`python tool/verify_apk.py --all`（exit 0 = 全 PASS）。
+
+> 说明：APK 分包是**冒烟/内测用**。Play 商店上传仍用 **AAB**（`app-release.aab`）。
+> `x86_64` 分包仅用于模拟器/Chromebook，无需上架。
 
 Agent 侧一键入口：`python tool/build_aab.py`（自动清代理 / 设 JDK17 / 终止干扰进程 / 报产物）。
 

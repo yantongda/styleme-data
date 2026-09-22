@@ -81,18 +81,39 @@ def _axml_versions(buf):
         if csize == 0:
             break
         if ctype == 0x0102:  # START_ELEMENT
+            # 布局（实测）：chunk 头 8 + lineNumber 4 + comment 4 = 0x10，
+            # ns 4 -> 0x10，name 4 -> 0x14，
+            # attributeStart(u16) 0x18 / attributeSize(u16) 0x1A
+            # / attributeCount(u16) 0x1C，属性表起点 = 0x24。
             n = struct.unpack_from("<H", buf, off + 0x1C)[0]
             for k in range(n):
                 a = off + 0x24 + k * 20
                 if a + 20 > len(buf):
                     break
-                _ns, ni, _raw, _tvs, _r0, dt = struct.unpack_from("<IIIIHB", buf, a)
+                # 属性项固定 20 字节：
+                #   +0 ns(u32) +4 name(u32) +8 rawValue(u32)
+                #   +12 size(u16) +14 res0(u8) +15 dataType(u8) +16 data(u32)
+                # 用 "<IIIIHB" 会因缺 1 字节对齐导致 dataType 读错，
+                # 必须按显式偏移取。
+                _ns, ni, raw = struct.unpack_from("<III", buf, a)
+                dt = buf[a + 15]
                 data = struct.unpack_from("<I", buf, a + 16)[0]
                 nm = strings[ni] if ni < len(strings) else ""
                 if nm == "versionCode":
-                    vc = data if dt == 0x10 else None
+                    # 整型：dataType=0x10，值在 data
+                    if dt == 0x10:
+                        vc = data
+                    elif raw != 0xFFFFFFFF and raw < len(strings):
+                        try:
+                            vc = int(strings[raw].strip())
+                        except ValueError:
+                            vc = None
                 elif nm == "versionName":
-                    vn = strings[data] if dt == 0x03 and data < len(strings) else None
+                    # 字符串：rawValue 是字符串池索引
+                    if raw != 0xFFFFFFFF and raw < len(strings):
+                        vn = strings[raw]
+                    elif dt == 0x03 and data < len(strings):
+                        vn = strings[data]
         off += csize
     return vc, vn
 

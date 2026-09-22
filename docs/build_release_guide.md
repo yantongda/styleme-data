@@ -130,6 +130,15 @@ flutter pub get
 flutter build appbundle --release
 ```
 
+**本机沙盒推荐入口**（已固化，规避 shim 缺命令 / 引号被破坏 / 干扰进程）：
+
+```bash
+python tool/build_aab.py          # 构建 AAB
+python tool/build_aab.py --apk    # 构建 APK 分包（--split-per-abi）
+```
+
+脚本会：清代理变量 → 终止干扰进程 → 构建 → 写 `build/build_<kind>.log` → 打印产物。
+
 ### 2.5 产物位置
 
 ```
@@ -145,6 +154,24 @@ build/app/outputs/bundle/release/app-release.aab
 flutter build apk --release --split-per-abi
 # 产物：build/app/outputs/flutter-apk/app-arm64-v8a-release.apk 等
 ```
+
+### 2.7 出包后校验（必须做）
+
+```bash
+python tool/verify_apk.py --all              # 批量校验 3 个 APK 分包
+python tool/read_aab_version.py <file.aab>   # 读 AAB / APK 版本号
+```
+
+校验项：版本号、包名、min/targetSdk、权限白名单、签名、模型清单。**exit 0 = 全 PASS。**
+
+**versionCode 的 ABI 偏移（易误判）**：`--split-per-abi` 会给分包叠加权重，
+`armeabi-v7a / arm64-v8a / x86_64` 分别 `+1000 / +2000 / +4000`，
+真实值 = `偏移 + buildNumber`。例如 `1.1.2+3` 的 arm64 分包 versionCode 是 **2003**（不是 3）。
+AAB 内**不含**偏移，仍是 `3`。
+
+> 解析注意：AAB 的 `AndroidManifest.xml` 是 **protobuf**；APK 的是 **AXML**。
+> AXML 属性项固定 20 字节，`dataType` 在 **+15**、`data` 在 **+16**；
+> 若用 `<IIIIHB` 一次性解会因缺 1 字节对齐而读错。详见 `tool/verify_apk.py` 注释。
 
 ---
 
