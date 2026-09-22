@@ -31,6 +31,29 @@ python tool/read_aab_version.py
 
 ## 1. Play Console 侧操作
 
+> ⚠️ **网络前提（2026-09-22 实测）**：本机**无可用科学上网代理**
+> （常见端口 7890/10809/1080/8080 全部关闭；环境变量里的
+> `HTTP_PROXY=127.0.0.1:34683` 是 WorkBuddy 内部服务代理，**不支持通用 CONNECT 隧道**）。
+> 实测：`play.google.com` / `www.google.com` **连接超时**，`gitee.com` 正常。
+> → **Play Console 的上传与表单填写必须由你在能访问 Google 的环境下手动完成。**
+> Agent 只能负责：产物校验、文案/素材准备、表单答案整理、真机 APK 旁路验证。
+
+### 1.0 离线准备（Agent 已完成，可直接取用）
+
+| 项 | 文件 / 值 |
+|---|---|
+| AAB 上传包 | `build/app/outputs/bundle/release/app-release.aab`（124.83 MB，sha256 `3d8d30848628db3f…`） |
+| 备用 APK（真机直装） | `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk`（59.29 MB） |
+| 商店图标 512 / 1024 | `store_assets/icon_512.png`、`store_assets/icon_1024.png` |
+| 功能图 1024×500 | `store_assets/feature_graphic.png` |
+| 截图 | `store_assets/screenshot_1~5.png`（设计稿，internal testing 可用） |
+| 隐私政策 URL | `https://gitee.com/yan-tongda/styleme-models/raw/master/privacy_policy.html` |
+| 文案（名称/简介/详述） | `docs/store_submission.md` §5 |
+| 数据安全表单口径 | `docs/store_submission.md` §2 |
+| 内容分级要点 | 本文件 §6 |
+
+### 1.1 操作步骤
+
 1. **创建应用**（若尚未创建）
    - 应用名称：`StyleMe 智能衣橱`
    - 默认语言：中文（简体）
@@ -63,6 +86,12 @@ python tool/read_aab_version.py
 5. **发布轨道**
    - 检查无误 → `发布内部测试版本`
    - 注意：内部测试通常 **几分钟内**可用（无需等待审核）
+
+6. **真机安装（网络受限时的旁路）**
+   - 若 Play 商店在该网络下不可用，直接把
+     `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk` 传到手机安装
+     （与 AAB 同签名，可直接覆盖旧版本）
+   - 局限：此路径绕过 Play，无法验证「Play 分发的 AAB 是否正常」，但能验功能
 
 ---
 

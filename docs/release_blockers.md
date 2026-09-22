@@ -16,6 +16,7 @@
 | B5 | versionCode 未递增 | ✅ 已解决 | Agent | `pubspec.yaml` → **`1.1.2+3`**（2026-09-22）；AAB + 3 个 APK 分包已重建并全项校验 PASS（见 §H） |
 | B6 | upload-key.jks 未离线备份确认 | ⚠️ 风险 | 用户 | 用户确认已备份（丢失=永久无法更新） |
 | B7 | **APK 冒烟包已产出**（新增） | ✅ 已解决 | Agent | 3 个 ABI 分包全部 PASS，版本/权限/签名逐项核对（见 §H） |
+| B8 | **本机无法访问 Play Console**（新增） | ❌ 阻塞上传 | 用户 | 需在能访问 Google 的网络下手动上传 AAB（见 §I） |
 
 > **2026-09-22 更新**：B2、B4、B5 已清空。剩余硬阻塞仅 **B1（真机验收，需用户设备）**；
 > B3 为正式轨道前项；B6 为需用户确认的风险项。
@@ -128,3 +129,44 @@ python tool/verify_download.bat
 2. **versionCode 必须单调递增** —— 每次出包 `+1`。
 3. **Play App Signing 开启后**，Google 用 Play 签名密钥重签分发；上传密钥仅用于验签。
 4. 上传密钥丢失 → 只能走 Play 重置流程（耗时且可能需重新发布）。
+
+---
+
+## I. B8 证据：本机无法访问 Play Console（2026-09-22 实测）
+
+### 诊断过程
+
+用 `agent-browser`（v0.27.0，装于
+`~/.workbuddy/binaries/node/workspace/node_modules/agent-browser`，
+复用本机 Chrome `%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe`，
+因 `storage.googleapis.com` 的 Chromium 下载被墙）尝试打开 `play.google.com/console`：
+
+| 尝试 | 结果 |
+|---|---|
+| 直连 | `net::ERR_CONNECTION_TIMED_OUT` |
+| 经 `HTTP_PROXY=127.0.0.1:34683` | `net::ERR_TUNNEL_CONNECTION_FAILED` |
+
+### 网络环境探测
+
+| 检查项 | 结果 |
+|---|---|
+| 系统代理（`Internet Settings\ProxyEnable`） | `0`（未启用） |
+| 常见代理端口 7890/7891/7897/1080/10808/10809/8080/8888… | **全部关闭** |
+| `127.0.0.1:34683`（`HTTP_PROXY` 环境变量） | 端口开放，但**不支持通用 CONNECT 隧道**（WorkBuddy 内部服务代理） |
+| `https://play.google.com/console` | ❌ 连接超时 |
+| `https://www.google.com` | ❌ 连接超时 |
+| `https://gitee.com` | ✅ HTTP 200 |
+
+### 结论
+
+**本机没有任何可用的科学上网通道**，Play Console 上传无法由 Agent 代做。
+该项转为**用户手动操作**，前置物料已全部离线备好（见
+`docs/internal_testing_guide.md` §1.0）。
+
+### 旁路方案（若短期无法解决网络）
+
+用 `app-arm64-v8a-release.apk` 直装真机，可完成 **B1 真机验收 + 模型下载全链路验证**，
+只是无法验证「Play 分发的 AAB 是否正常」。这条路径能让 P5/P6 的大部分验证先跑起来。
+
+> 环境记录：`agent-browser` 已装于隔离 workspace，**未污染全局**
+> （误装的全局 shim 已删除）。复用系统 Chrome 与 `--executable-path` 的用法可复用。
