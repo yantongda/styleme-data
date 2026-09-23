@@ -35,8 +35,9 @@ class PiperTtsService {
   /// 1. 预热系统 TTS 引擎（中文 / 语速 / 音调，首次也会请求麦克风权限）；
   /// 2. 初始化 sherpa-onnx 绑定并尝试加载沙盒 `models/tts/` 神经模型；
   /// 3. 恢复上次使用的语音包（若有，覆盖默认模型，重启自动回到所选音色）。
-  Future<bool> initialize() async {
-    final bool ok = await VoiceService.instance.initialize();
+  Future<bool> initialize({bool requestPermission = true}) async {
+    final bool ok = await VoiceService.instance
+        .initialize(requestPermission: requestPermission);
     if (useNativeModel) {
       try {
         await SherpaTtsService.instance.tryLoadFromDefaultDir();

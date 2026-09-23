@@ -164,10 +164,21 @@ class VoiceService {
 
   /// 幂等初始化：请求麦克风权限 → 初始化本地识别（含中文 locale 探测）→
   /// 配置 TTS（中文、语速 0.5、音调 1.0）。返回是否可用。
-  Future<bool> initialize() async {
+  ///
+  /// [requestPermission] 为 false 时**不申请麦克风权限**，仅预热识别引擎与
+  /// TTS 配置 —— 供启动期调用，避免「首帧未渲染就弹权限框」导致白屏
+  /// （见 `lib/main.dart` 启动顺序铁律）。真正的权限申请延后到用户首次
+  /// 主动说话（[startListening]）时进行。
+  Future<bool> initialize({bool requestPermission = true}) async {
     if (_initialized) return true;
 
-    // 1) 麦克风权限。
+    // 1) 麦克风权限（静默预热时跳过；此时仅保证 TTS 与识别器就绪）。
+    if (!requestPermission) {
+      await ensureTtsReady();
+      await warmUpAsr();
+      return true;
+    }
+
     final bool micGranted =
         await PermissionService.instance.requestMicrophone();
     if (!micGranted) return false;
