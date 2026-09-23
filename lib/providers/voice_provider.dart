@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -9,6 +11,7 @@ import '../services/voice_service.dart';
 import '../services/voiceprint_service.dart';
 import '../services/offline_asr_service.dart';
 import '../services/piper_tts_service.dart';
+import '../utils/app_log.dart';
 
 /// 语音交互状态机。
 enum VoiceStatus {
@@ -317,18 +320,87 @@ class VoiceNotifier extends Notifier<VoiceState> {
 
   // -------------------- 语音合成 --------------------
 
+  /// 当前在跑的播报兜底计时器（每次播报只有一个，新的播报会顶掉旧的）。
+  ///
+  /// ⚠️ **必须可取消**：`testWidgets` 在 widget 树销毁后校验「无 pending
+  /// timer」不变量（binding.dart `_verifyInvariants`）。若兜底计时器在页面
+  /// 销毁后仍挂着（真机无 completion 回调时它必然还要等满 8~35 秒），
+  /// 测试会以 `A Timer is still pending even after the widget tree was
+  /// disposed` 失败 —— 2026-09-23 的 item_popup_dialog / voice_capture_flow
+  /// 共 4 例即此因。因此 [cancelSpeakGuard] 必须被页面 `dispose` 调用。
+  Timer? _speakGuardTimer;
+
+  /// 取消播报兜底计时器（页面销毁时调用，避免 timer 泄漏）。
+  void cancelSpeakGuard() {
+    _speakGuardTimer?.cancel();
+    _speakGuardTimer = null;
+  }
+
   /// 播报文字并更新状态（speaking → 播报完成自动回 idle）。
+  ///
+  /// ⚠️ **状态机保险（2026-09-23 真机事故）**：正常路径靠
+  /// [PiperTtsService] 的 completion / cancel / error 回调把状态拉回 idle。
+  /// 但只要回调链任何一环断掉（华为鸿蒙 TTS 无完成回调、原生通道异常、
+  /// service 内部早退），状态就会**永久卡在 speaking** —— 表现为 UI 一直
+  /// 显示「正在播报…」且麦克风被禁用，用户既听不到声音也无法再说话。
+  ///
+  /// 因此这里**不依赖 `await speak()` 是否返回**，而是：
+  /// 并发跑一个兜底计时器，到点无条件落回 idle。宁可早一点放开麦克风，
+  /// 也不能让语音功能整体锁死。
+  ///
+  /// 实现要点（两条都踩过坑）：
+  /// 1. **不 `await` 播报**：`speak()` 内部依次尝试神经音色 → 系统 TTS，
+  ///    测试环境两者都要走插件通道（无宿主 → 挂起 / 抛错），整条链可能
+  ///    几十秒才回来。若在此 `await` 并在 `finally` 里取消计时器，
+  ///    等于「测试里永远等不到取消」→ 计时器必然泄漏。改为
+  ///    `unawaited(...)` + `then/catchError` 收尾，函数立即返回。
+  /// 2. **旧计时器先取消**：连续播报时避免多个计时器并存（旧的那个到点
+  ///    会把新播报的状态误置 idle）。
   Future<void> speakAndUpdate(String text) async {
     final String content = text.trim();
     if (content.isEmpty) return;
     state = state.copyWith(status: VoiceStatus.speaking);
-    await PiperTtsService.instance.speak(content);
-    // 播报完成由 completionHandler 恢复 idle；此处不重复置状态，
-    // 仅在 speak 内部异常时兜底（service 已吞掉异常，无副作用）。
+
+    // 旧播报的计时器先撤掉，避免它在本次播报中途把状态误落 idle。
+    _speakGuardTimer?.cancel();
+    // 兜底计时器：按文本长度估算 + 3 秒余量（与 VoiceService 的超时口径一致）。
+    final Duration guard = Duration(
+      seconds: (5 + (content.length / 5).ceil() + 3).clamp(8, 35),
+    );
+    _speakGuardTimer = Timer(guard, () {
+      _speakGuardTimer = null;
+      if (state.status == VoiceStatus.speaking) {
+        AppLog.w('tts', '播报状态兜底回落（未收到完成回调）：$guard');
+        state = state.copyWith(status: VoiceStatus.idle);
+      }
+    });
+
+    // ⚠️ 故意不 await：见上文要点 1。播报是「发射后不管」，
+    // 状态回落完全由 completion/cancel/error 回调或兜底计时器负责。
+    unawaited(
+      PiperTtsService.instance
+          .speak(content)
+          .then<void>((_) {
+            cancelSpeakGuard();
+            // speak 返回即视为播报结束（正常路径 completion 已把状态置 idle，
+            // 此处幂等；异常路径则由此兜底恢复）。
+            if (state.status == VoiceStatus.speaking) {
+              state = state.copyWith(status: VoiceStatus.idle);
+            }
+          })
+          .catchError((Object e, StackTrace st) {
+            cancelSpeakGuard();
+            AppLog.e('tts', '播报异常', e, st);
+            if (state.status == VoiceStatus.speaking) {
+              state = state.copyWith(status: VoiceStatus.idle);
+            }
+          }),
+    );
   }
 
   /// 停止播报（用户主动打断）。
   Future<void> stopSpeaking() async {
+    cancelSpeakGuard();
     await _service.stopSpeaking();
     state = state.copyWith(status: VoiceStatus.idle);
   }

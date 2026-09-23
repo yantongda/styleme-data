@@ -46,12 +46,28 @@ class _VoiceCaptureFlowScreenState
 
   static const List<String> _kSteps = <String>['描述', '拍照', '处理中', '位置', '保存'];
 
+  /// 播报用的 notifier 引用：`dispose` 里**不能** `ref.read`
+  /// （Riverpod 在 widget 销毁后使用 `ref` 会抛 `StateError:
+  /// Cannot use "ref" after the widget was disposed.`），因此提前抓一份。
+  VoiceNotifier? _voiceNotifier;
+
   @override
   void initState() {
     super.initState();
+    _voiceNotifier = ref.read(voiceProvider.notifier);
     Future<void>.delayed(const Duration(milliseconds: 400), () {
       if (mounted) _speakStep(0);
     });
+  }
+
+  @override
+  void dispose() {
+    // ⚠️ 必须取消播报兜底计时器：本页在 initState 后 400ms 自动播报，
+    // 而兜底窗口是 8~35 秒；用户秒退（或测试结束）时它必然还挂着 →
+    // `testWidgets` 的「无 pending timer」不变量失败，
+    // 且真机上退出向导后计时器仍会空转一次。
+    _voiceNotifier?.cancelSpeakGuard();
+    super.dispose();
   }
 
   @override
@@ -424,6 +440,8 @@ class _VoiceCaptureFlowScreenState
   }
 
   void _speak(String text) {
-    ref.read(voiceProvider.notifier).speakAndUpdate(text);
+    final VoiceNotifier notifier =
+        _voiceNotifier ?? ref.read(voiceProvider.notifier);
+    notifier.speakAndUpdate(text);
   }
 }

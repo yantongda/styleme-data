@@ -192,7 +192,137 @@ return available;
 
 ---
 
-## 四、可复用的排查方法论
+## 四、兜底计时器必须可取消（回归修复）
+
+### 症状
+
+修好无声问题后，全量测试出现 4 例失败：
+
+```
+item_popup_dialog_test.dart: 弹窗渲染：名称/属性/按钮/进度条齐全
+item_popup_dialog_test.dart: 5 秒倒计时自动关闭
+item_popup_dialog_test.dart: 点击弹窗暂停倒计时，再次点击继续
+voice_home_screen_test.dart: 语音录入向导渲染无溢出（描述步 + 取消按钮）
+```
+
+```
+A Timer is still pending even after the widget tree was disposed.
+Pending timers:
+Timer (duration: 0:00:14.000000, periodic: false), created:
+#5  VoiceNotifier.speakAndUpdate (voice_provider.dart:343)
+#6  _ItemPopupDialogState._speakItemInfo (item_popup_dialog.dart:88)
+```
+
+### 根因（两层，都要修）
+
+**第 1 层：不可取消的计时器。**
+
+`_verifyInvariants`（`flutter_test/src/binding.dart`）在 widget 树销毁后校验
+`!timersPending`。而兜底窗口是 **8~35 秒**，弹窗只活 5 秒、语音向导也只活
+几百毫秒 —— 页面销毁时计时器**必然**还在挂。
+
+**第 2 层（真正让它「来不及取消」的原因）：在 `await speak()` 后取消。**
+
+```dart
+// ❌ 反例
+try {
+  await PiperTtsService.instance.speak(content);   // 测试环境：几十秒才返回甚至永不返回
+} finally {
+  guardTimer.cancel();                             // 永远执行不到
+}
+```
+
+`speak()` 内部依次尝试**神经音色 → 系统 TTS**，两条路都要走插件通道。
+测试环境无插件宿主 → 要么挂起，要么抛错重试。把它 `await` 住，
+`finally` 就等于不存在。
+
+### 修法（三条同时上）
+
+1. **播报「发射后不管」** —— 去掉 `await`，改 `unawaited(...).then/.catchError`
+   收尾。函数立即返回，状态回落完全交给回调 + 计时器：
+
+```dart
+unawaited(
+  PiperTtsService.instance.speak(content)
+      .then<void>((_) { cancelSpeakGuard(); /* 幂等落 idle */ })
+      .catchError((Object e, StackTrace st) {
+        cancelSpeakGuard();
+        AppLog.e('tts', '播报异常', e, st);
+      }),
+);
+```
+
+2. **计时器持有句柄 + 公开取消 API**：
+
+```dart
+Timer? _speakGuardTimer;
+
+void cancelSpeakGuard() {
+  _speakGuardTimer?.cancel();
+  _speakGuardTimer = null;
+}
+```
+
+   同时 `speakAndUpdate` 开头先 `_speakGuardTimer?.cancel()`，
+   避免连续播报时旧计时器把新播报的状态误落 idle。
+
+3. **页面 `dispose` 里取消** —— 所有会触发自动播报的页面都要接。
+
+### 连带踩的坑：`dispose` 里不能用 `ref`
+
+第一版直接在 `dispose()` 里写 `ref.read(voiceProvider.notifier)`，测试立刻变成：
+
+```
+StateError: Bad state: Cannot use "ref" after the widget was disposed.
+```
+
+Riverpod 在 widget 销毁后禁用 `ref`。必须**在 `initState` 里提前抓一份**：
+
+```dart
+VoiceNotifier? _voiceNotifier;
+
+@override
+void initState() {
+  super.initState();
+  _voiceNotifier = ref.read(voiceProvider.notifier);   // 提前抓
+  ...
+}
+
+@override
+void dispose() {
+  _voiceNotifier?.cancelSpeakGuard();                  // 安全
+  super.dispose();
+}
+```
+
+### 需要接线的页面（凡是启动后自动播报的都要）
+
+| 文件 | 触发点 |
+| :--- | :--- |
+| `lib/widgets/item_popup_dialog.dart` | `initState` → 后帧播报单品信息 |
+| `lib/screens/voice_capture_flow.dart` | `initState` → 400ms 后播报第一步 |
+
+其余页面（`location_screen` / `mirror_screen` / `organize_screen` /
+`voice_home_screen` / `first_run_guide`）的播报由**用户操作**触发，
+页面存活时间远长于兜底窗口，暂不接线；若后续出现同类泄漏按同一模式补。
+
+---
+
+## 五、可复用的排查方法论
+
+### 「A Timer is still pending even after the widget tree was disposed」
+
+这类失败的通用排查顺序：
+
+1. **看栈里的 `created:` 一行** —— 它直接给出计时器是**谁**创建的，
+   不要从失败点往回猜；
+2. **算时间账** —— 计时器 duration（14s）对比页面存活时长（5s / 0.6s），
+   若前者远大于后者，一定是「页面销毁时计时器仍在挂」；
+3. **找为什么没被 cancel** —— 常见两种：
+   - 压根没写 `cancel`（缺 `dispose` 钩子）；
+   - 写了但在 **`await` 之后**（await 不返回 → `finally`/后续永不执行）；
+4. **确认取消钩子里没有非法调用** —— 本例中 `ref` 在 disposed 后不可用，
+   必须提前抓引用。
 
 ### 「文字竖排 / 一行一个字」
 

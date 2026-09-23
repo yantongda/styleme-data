@@ -357,7 +357,11 @@ class VoiceService {
   /// 关键修复：
   /// - 调用前 `if (!_ttsReady) await _initTts()` 确保引擎初始化完成再播报；
   /// - `awaitSpeakCompletion(true)` 让 speak() 等待本句播报结束，避免被下一句打断；
-  /// - 完整日志：播报前「开始播报」、await 后「播报完成」、异常打印完整堆栈。
+  /// - **整段带超时兜底**（见 [_speakTimeout]）：华为鸿蒙 / 部分 ROM 的 TTS
+  ///   引擎**不回调 onCompletion**，会导致 `await _tts.speak()` 永久挂起 →
+  ///   上层 `finally` 里的完成回调永不触发 → 语音状态机卡在「正在播报…」，
+  ///   麦克风被永久禁用（2026-09-23 真机「没有声音且一直显示正在播报」即此因）；
+  /// - 超时后不再等待，交由调用方继续（宁可状态早落，不要死锁）。
   Future<void> speak(String text) async {
     final String content = text.trim();
     if (content.isEmpty) return;
@@ -383,12 +387,27 @@ class VoiceService {
         }
       }
       debugPrint('[TTS] 开始播报：$content');
-      await _tts.speak(content);
+      // ⚠️ 必须带超时：无回调机型下 `_tts.speak` 永不 resolve。
+      await _tts.speak(content).timeout(
+            _speakTimeout(content),
+            onTimeout: () {
+              debugPrint('[TTS] 播报超时（引擎无完成回调）→ 不再等待：$content');
+              // 主动停一次，避免「超时了但音频还在播」时与新播报叠音。
+              unawaited(stopSpeaking());
+            },
+          );
       debugPrint('[TTS] 播报完成：$content');
     } catch (e, st) {
       // 播报失败不抛给上层（由 Provider 处理状态回落），但打印完整堆栈便于排查。
       debugPrint('[TTS] 播报失败：$e\n$st');
     }
+  }
+
+  /// 播报等待上限：按文本长度估算（中文约 5 字/秒，另加握手余量），
+  /// 下限 5 秒、上限 30 秒。超时即认为引擎不会给完成回调。
+  static Duration _speakTimeout(String content) {
+    final int seconds = 5 + (content.length / 5).ceil();
+    return Duration(seconds: seconds.clamp(5, 30));
   }
 
   /// 停止播报。

@@ -55,9 +55,15 @@ class _ItemPopupDialogState extends ConsumerState<ItemPopupDialog>
   bool _paused = false;
   bool _closed = false;
 
+  /// 播报用的 notifier 引用：`dispose` 里**不能** `ref.read`
+  /// （Riverpod 在 widget 销毁后使用 `ref` 会抛 `StateError:
+  /// Cannot use "ref" after the widget was disposed.`），因此提前抓一份。
+  VoiceNotifier? _voiceNotifier;
+
   @override
   void initState() {
     super.initState();
+    _voiceNotifier = ref.read(voiceProvider.notifier);
     _timer = AnimationController(vsync: this, duration: _autoCloseAfter)
       ..addStatusListener((AnimationStatus status) {
         if (status == AnimationStatus.completed && !_closed) {
@@ -71,6 +77,10 @@ class _ItemPopupDialogState extends ConsumerState<ItemPopupDialog>
 
   @override
   void dispose() {
+    // ⚠️ 必须取消播报兜底计时器：弹窗只显示 5 秒，而兜底窗口是 8~35 秒，
+    // 页面销毁时它必然还在挂 → `testWidgets` 的「无 pending timer」不变量失败，
+    // 且真机上弹窗关掉后计时器仍会空转一次。
+    _voiceNotifier?.cancelSpeakGuard();
     _timer.dispose();
     super.dispose();
   }
@@ -85,7 +95,7 @@ class _ItemPopupDialogState extends ConsumerState<ItemPopupDialog>
       if (item.storagePath.isNotEmpty) '存放在${item.storagePath}',
     ];
     if (parts.isEmpty) return;
-    ref.read(voiceProvider.notifier).speakAndUpdate(parts.join('，'));
+    _voiceNotifier?.speakAndUpdate(parts.join('，'));
   }
 
   void _togglePause() {

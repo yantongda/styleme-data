@@ -18,8 +18,11 @@ import '../models/model_version.dart';
 import '../services/ecommerce_service.dart';
 import '../services/product_catalog_service.dart';
 import '../services/lora_training_service.dart';
+import '../services/boot_log.dart';
 import '../services/piper_tts_service.dart';
+import '../services/sherpa_tts_service.dart';
 import '../services/trend_download_service.dart';
+import '../services/tts_dispatcher.dart';
 import '../services/voice_pack_service.dart';
 import '../utils/error_feedback.dart';
 import '../widgets/app_button.dart';
@@ -349,6 +352,27 @@ class SettingsScreen extends ConsumerWidget {
               '播报能力自检',
               canSpeak ? '正常 · $channel' : '不可用 · $detail',
             );
+          },
+        ),
+        const SizedBox(height: 8),
+        // 现场排查入口：点一下立刻知道「有没有声音」，
+        // 并把逐级降级的轨迹显示出来（哪条通道成功、哪条为什么跳过）。
+        // 真机无声时用户无需导出日志也能自证。
+        const _TtsDiagnoseButton(),
+        // 启动日志路径：真机排查时用户按此路径取文件。
+        // HarmonyOS 上常见误区是去 Android/data/<pkg>/files/ 找 —— 该目录
+        // 在部分 ROM 上不可见，这里把**两个**真实路径都列出来。
+        FutureBuilder<List<String>>(
+          future: BootLog.describePaths(),
+          builder: (
+            BuildContext context,
+            AsyncSnapshot<List<String>> snap,
+          ) {
+            final List<String> paths = snap.data ?? const <String>[];
+            if (paths.isEmpty) {
+              return const _InfoRow('启动日志', '路径解析中…');
+            }
+            return _InfoRow('启动日志', paths.join('\n'));
           },
         ),
         const Divider(height: 16),
@@ -2003,4 +2027,84 @@ Future<void> _showDevModelPathDialog(BuildContext context) async {
   messenger.showSnackBar(
     SnackBar(content: Text('已保存开发模型路径：$result')),
   );
+}
+
+
+/// 「测试播报」按钮：一键走完整降级链并**逐步显示轨迹**。
+///
+/// 存在的理由（2026-09-23 真机无声事故）：
+/// 用户在真机上遇到「点了播报没声音」时，只能描述现象，无法说明是
+/// 「没模型」「系统 TTS 挂了」还是「状态机卡住」。这里把整条链路的
+/// 每一步结果直接摊在设置页上，用户截图即可定位，无需导出日志。
+///
+/// 与业务播报共用同一入口（[TtsDispatcher.speak]），因此它暴露的问题
+/// 就是真实播报会遇到的问题。
+class _TtsDiagnoseButton extends StatefulWidget {
+  const _TtsDiagnoseButton();
+
+  @override
+  State<_TtsDiagnoseButton> createState() => _TtsDiagnoseButtonState();
+}
+
+class _TtsDiagnoseButtonState extends State<_TtsDiagnoseButton> {
+  String _result = '';
+
+  Future<void> _run() async {
+    final List<String> lines = <String>[];
+    setState(() => _result = '正在测试…');
+
+    // 1) 前置能力探测（不发声音，只读）。
+    final (bool canSpeak, String reason, String channel) =
+        await PiperTtsService.instance.probeReadiness();
+    lines.add('能力探测：${canSpeak ? '可发声（$channel）' : '不可发声'}');
+    if (!canSpeak) lines.add('原因：$reason');
+    lines.add('神经模型：${PiperTtsService.instance.neuralStatusLabel}');
+    final bool? sysEngine = SherpaTtsService.instance.systemTtsAvailable;
+    lines.add('系统 TTS 引擎：${sysEngine == null ? '未探测' : (sysEngine ? '存在' : '缺失')}');
+
+    // 2) 实际播报一次（走完整降级链）。
+    lines.add('—— 开始播报 ——');
+    final TtsSpeakResult r =
+        await TtsDispatcher.instance.speak('测试播报，如果你听到这句话说明语音正常');
+    lines.add('结果：${r.spoken ? '已通过 ${r.channel.name} 通道发声' : '未发声（全部通道失败）'}');
+    if (!r.spoken) {
+      lines.add('建议：下载离线神经音色（语音包页）或检查系统 TTS 引擎');
+    }
+
+    if (!mounted) return;
+    setState(() => _result = lines.join('\n'));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        AppButton(
+          label: '测试播报',
+          logName: '设置页测试播报',
+          icon: Icons.volume_up_outlined,
+          variant: AppButtonVariant.tonal,
+          expand: true,
+          onPressedAsync: _run,
+        ),
+        if (_result.isNotEmpty) ...<Widget>[
+          const SizedBox(height: 8),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              _result,
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
 }

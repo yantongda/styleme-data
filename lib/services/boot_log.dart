@@ -33,8 +33,12 @@ class BootLog {
   /// 单文件大小上限，超出后截断重写，避免长期运行撑爆沙盒。
   static const int _maxBytes = 64 * 1024;
 
-  /// 是否已完成首次写盘（之后每次 append）。
-  static bool _flushed = false;
+  /// 已完成首次写入（含头部）的路径集合（双写时主/副位置各自判定）。
+  static final Set<String> _flushedPaths = <String>{};
+
+  /// Android 外部副路径缓存（`getExternalStorageDirectory()` 较慢，只解析一次）。
+  static String? _externalPathCache;
+  static bool _externalPathResolved = false;
 
   /// 记录一条带时间戳的启动事件。
   static void mark(String stage, [String? detail]) {
@@ -112,7 +116,7 @@ class BootLog {
       if (p == null) return;
       final File f = File(p);
       if (await f.exists()) await f.delete();
-      _flushed = false;
+      _flushedPaths.clear();
     } catch (_) {
       // 忽略。
     }
@@ -120,6 +124,19 @@ class BootLog {
 
   // -------------------- 内部：落盘 --------------------
 
+  /// 解析日志文件路径。
+  ///
+  /// ⚠️ 真机排查坑（2026-09-23）：`getApplicationDocumentsDirectory()` 在
+  /// Android 上返回的是 **应用私有目录**
+  /// （`/data/user/0/<pkg>/app_flutter/`），**不是**
+  /// `Android/data/<pkg>/files/`。用户在文件管理器里按后者找永远找不到。
+  ///
+  /// 因此这里做**双写**：
+  /// 1. 主位置：`getApplicationDocumentsDirectory()`（应用私有，始终可写）；
+  /// 2. 副位置：`Android/data/<pkg>/files/`（外部可访问，用户能直接拿到），
+  ///    仅在 Android 且目录可写时写入 —— 失败静默，不影响主流程。
+  ///
+  /// 两处内容一致，用户从任一路径都能取到。
   static Future<String?> _resolvePath() async {
     if (_path != null) return _path;
     try {
@@ -133,15 +150,51 @@ class BootLog {
     }
   }
 
-  /// best-effort 写盘：首次覆盖写入，之后追加。
-  static Future<void> _write(String line) async {
+  /// 用户可直接访问的副路径（`Android/data/<pkg>/files/boot_log.txt`）。
+  ///
+  /// 通过 `getExternalStorageDirectory()` 定位（Android 上即
+  /// `/storage/emulated/0/Android/data/<pkg>/files`），无需任何存储权限。
+  /// 非 Android 平台返回 null。结果缓存。
+  static Future<String?> _externalPath() async {
+    if (_externalPathResolved) return _externalPathCache;
+    _externalPathResolved = true;
+    if (!Platform.isAndroid) return null;
     try {
-      final String? p = await _resolvePath();
-      if (p == null) return;
+      final Directory? dir = await getExternalStorageDirectory();
+      if (dir == null) return null;
+      _externalPathCache =
+          '${dir.path}${Platform.pathSeparator}$fileName';
+      return _externalPathCache;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 当前日志文件的**全部**落盘路径（供设置页展示给用户）。
+  static Future<List<String>> describePaths() async {
+    final List<String> out = <String>[];
+    final String? main = await _resolvePath();
+    if (main != null) out.add(main);
+    final String? ext = await _externalPath();
+    if (ext != null) out.add(ext);
+    return out;
+  }
+
+  /// best-effort 写盘：首次覆盖写入，之后追加（主位置 + Android 外部副位置）。
+  static Future<void> _write(String line) async {
+    await _writeTo(await _resolvePath(), line);
+    // 副位置：让用户能在文件管理器里直接找到（HarmonyOS 上报「找不到」的高频原因）。
+    final String? ext = await _externalPath();
+    if (ext != null) await _writeTo(ext, line);
+  }
+
+  static Future<void> _writeTo(String? p, String line) async {
+    if (p == null) return;
+    try {
       final File f = File(p);
-      if (!_flushed) {
-        // 首次：整块写出（含设备/版本头），并清掉上一次运行的残留。
-        _flushed = true;
+      // 每个路径各自判定「是否首次写入」——双写时主/副位置都要有头部。
+      if (!_flushedPaths.contains(p)) {
+        _flushedPaths.add(p);
         final String header = '=== StyleMe 启动日志 ===\n'
             '写入时间: ${DateTime.now().toIso8601String()}\n'
             '模式: ${kReleaseMode ? 'release' : (kProfileMode ? 'profile' : 'debug')}\n'
@@ -153,7 +206,7 @@ class BootLog {
       }
       final int size = await f.length();
       if (size > _maxBytes) {
-        // 超限：保留头部 + 最近内容，避免无限增长。
+        // 超限：只保留内存里最近的记录，避免无限增长。
         await f.writeAsString('${_lines.join('\n')}\n', flush: true);
         return;
       }
