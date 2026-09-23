@@ -9,7 +9,7 @@
 
 | # | Blocker | 状态 | 责任方 | 完成判据 |
 |---|---|---|---|---|
-| B1 | **真机验收未执行**（`adb devices` 为空） | ❌ 阻塞 | 用户 | `docs/device_acceptance_guide.md` §1–§6 全过 |
+| B1 | **真机验收未执行** | ⚠️ 受阻 | 用户 | `docs/device_acceptance_guide.md` §1–§6 全过。**adb 通道已确认不可用（见 B9）→ 改走 MTP 侧载** |
 | B2 | 测试门禁不绿（日期敏感用例「夏季不推荐羽绒服」） | ✅ 已解决 | Agent | 全量 **796 通过 / 5 跳过 / 0 失败 exit 0**（2026-09-21） |
 | B3 | **商店截图仍为程序绘制设计稿** | ❌ 阻塞正式轨道 | 用户 + Agent | `tool/build_store_screenshots.py --check` exit 0 |
 | B4 | 付费语音包大陆不可下载（male-magnetic / lively-girl 仅 GitHub 直链） | ✅ 已解决 | Agent | 境内分片镜像已发布 + manifest 已回填 + 端到端 MD5 验证通过（见 §F） |
@@ -17,6 +17,12 @@
 | B6 | upload-key.jks 未离线备份确认 | ⚠️ 风险 | 用户 | 用户确认已备份（丢失=永久无法更新） |
 | B7 | **APK 冒烟包已产出**（新增） | ✅ 已解决 | Agent | 3 个 ABI 分包全部 PASS，版本/权限/签名逐项核对（见 §H） |
 | B8 | **本机无法访问 Play Console**（新增） | ❌ 阻塞上传 | 用户 | 需在能访问 Google 的网络下手动上传 AAB（见 §I） |
+| B9 | **该设备 ROM 屏蔽 ADB，adb 通道不可用**（新增） | ⛔ 不可解 | — | 见 §J；改用 MTP 侧载验证 |
+
+> **2026-09-23 更新**：新增 **B9** —— 实测设备 HUAWEI Pura 70 Pro+（HarmonyOS 4.x）的
+> 开发者选项**只有「USB 调试」一项，无「"仅充电"模式下允许 ADB 调试」**，USB 枚举
+> 只暴露 HDC 接口 → **adb 无解**；但 **MTP 通道正常**，可直接侧载 apk。
+> B1 因此改走 MTP 路径。另已产出**通用包**（含全部 ABI，便于侧载）。
 
 > **2026-09-22 更新**：B2、B4、B5 已清空。剩余硬阻塞仅 **B1（真机验收，需用户设备）**；
 > B3 为正式轨道前项；B6 为需用户确认的风险项。
@@ -170,3 +176,53 @@ python tool/verify_download.bat
 
 > 环境记录：`agent-browser` 已装于隔离 workspace，**未污染全局**
 > （误装的全局 shim 已删除）。复用系统 Chrome 与 `--executable-path` 的用法可复用。
+
+---
+
+## J. B9 证据：该设备 ROM 屏蔽 ADB（2026-09-23 实测）
+
+**设备**：HUAWEI Pura 70 Pro+（HBN-AL80），**HarmonyOS 4.x**（含 Android 兼容层，用户确认）
+**序列号实例**：`36G0224430042599`
+
+### USB 枚举实测（`tool/check_usb_enum.py`）
+
+| 项 | 真实身份 | Service | 角色 |
+|---|---|---|---|
+| `VID_12D1&PID_1101&MI_00` | HDC Interface | `WINUSB` | HDC 调试（鸿蒙） |
+| `VID_12D1&PID_1101&MI_01` | **HUAWEI Pura 70 Pro+** | `WUDFWpdMtp` | MTP 文件传输 |
+| `VID_12D1&PID_5000` | "HDC Device" | `WINUSB` | HDC 调试（鸿蒙） |
+| `VID_2717&PID_5017` | USB Input Device | `HidUsb` | HID（键鼠，非手机） |
+
+**驱动全部 ✅ 已绑定** —— 不是驱动问题。
+
+### 用户侧核实
+
+开发人员选项里 **只有「USB 调试」一项**，**没有**
+「"仅充电"模式下允许 ADB 调试」（HarmonyOS 4.x 上该开关可解 ADB）。
+
+### 结论
+
+**该 ROM 屏蔽了 ADB 通道，`adb` 在这台设备上不可用，无解。** 与 `hdc` 无关（本机也未装 DevEco）。
+
+### 替代路径（已就绪）
+
+**MTP 侧载**（推荐，现在就可用）：
+
+1. Windows 资源管理器 → 此电脑 → `HUAWEI Pura 70 Pro+` → 内部存储
+2. 拖入 `build/apk_fixed/StyleMe-1.1.2-universal.apk`
+3. 手机「文件管理」→ 找到 apk → 点击安装
+
+> **务必用通用包**（含全部 ABI），避免 ABI 不匹配被误判成 App 问题。
+> 安装前先「设置 → 应用 → StyleMe → 存储 → 清除数据」，
+> 否则麦克风权限已授权，测不出白屏修复是否生效。
+
+**代价**：无法用 `adb logcat` 抓实时日志 → 改由 `lib/services/boot_log.dart`
+落盘到 `Android/data/com.styleme.app/files/boot_log.txt`，
+装完后用文件管理器导出回传即可（**该能力已在 1.1.2+3 内置**）。
+
+### 排查中的工具 bug（已修，commit 6d99c57）
+
+旧版 `tool/check_usb_enum.py` 只读 `Enum\USB\VID_xx&PID_xx` **父节点**的值。
+该层是复合设备，值本就稀少（仅 `DeviceDesc` / `Service=usbccgp`），**真实型号与驱动绑定在
+实例子键 `VID_xx&PID_xx\<实例ID>` 里** → 脚本把「驱动良好」误报成「驱动未装」，
+**误导了两轮排查方向**。现改为递归下钻实例子键。

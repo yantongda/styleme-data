@@ -73,20 +73,50 @@ D:/Android/platform-tools/adb.exe devices    # 应显示 <序列号> device
 
 ---
 
-## 0.2 无 ADB 时的旁路安装（HarmonyOS / 老 Android 通用）
+## 0.2 无 ADB 时的旁路安装（**本机当前主推路径**）
 
-`adb` 不通也能装包，用于验证白屏修复：
+> **2026-09-23 实测定论**：HUAWEI Pura 70 Pro+（HarmonyOS 4.x）的开发人员选项里
+> **只有「USB 调试」，没有「"仅充电"模式下允许 ADB 调试」**，USB 枚举只暴露 HDC 接口
+> → **该 ROM 屏蔽 ADB，`adb` 不可用（blocker B9，无解）**。
+> **但 MTP 通道正常**（Windows 已识别 `HUAWEI Pura 70 Pro+`），可直接侧载 apk。
 
-**方式 A：手机端直接下载（推荐）**
-1. 把 `build/apk_fixed/StyleMe-1.1.2-universal.apk` 拷到手机（微信文件传输 / U 盘 / 数据线 MTP 拖拽）
-2. 手机「文件管理」找到该 apk → 点击安装
-3. 若提示「禁止安装未知来源应用」→ 设置里允许对应来源
+### 步骤（3 分钟）
 
-**方式 B：本机通过 MTP 拖拽**
-Windows 资源管理器 → 此电脑 → `HUAWEI Pura 70 Pro+` → 内部存储 → 拖入 apk。
+**① 清数据**（关键，否则测不出白屏修复）
+手机 → 设置 → 应用 → 应用管理 → StyleMe → 存储 → **清除数据**
+（若尚未安装过，跳过此步）
 
-> **务必用通用包**（`app-release.apk`，含全部 ABI），不要用分包，
-> 避免「ABI 不匹配 → 安装失败」干扰白屏结论。
+**② 传包**
+方式 A（推荐）：数据线连电脑 → Windows 资源管理器 → 此电脑 →
+`HUAWEI Pura 70 Pro+` → 内部存储 → 把
+`D:\StyleMe\build\apk_fixed\StyleMe-1.1.2-universal.apk` 拖进去
+方式 B：微信「文件传输助手」发给自己 → 手机端点击下载
+
+**③ 安装**
+手机「文件管理」→ 找到该 apk → 点击 → 允许「安装未知来源应用」→ 安装
+
+> **务必用通用包**（`StyleMe-1.1.2-universal.apk`，158 MB，含全部 ABI）。
+> 不要用分包，避免「ABI 不匹配 → 安装失败」被误判成 App 问题。
+
+### ④ 验收判据（白屏修复）
+
+| 项 | 期望 |
+|---|---|
+| 打开应用 | **立即**出现启动页（紫色衣架图标 + "StyleMe"），**不是纯白** |
+| 首次点麦克风 | 此时才弹权限框（启动时**不**弹） |
+| 冷启动速度 | 高端机 ≤ 3s 进入语音首页 |
+
+### ⑤ 若仍白屏 —— 取日志
+
+`boot_log.txt` 落在应用沙盒：
+```
+Android/data/com.styleme.app/files/boot_log.txt
+```
+用手机「文件管理」进入该目录（Android 11+ 需在「文件」App 里启用
+「显示 Android/data」或直接用手机自带文件管理器）复制出来回传。
+
+该文件含 `main.enter` → `runApp.called` → `bootstrap.done` 全链路时间戳，
+一眼能看出卡在哪一步。
 
 ---
 
