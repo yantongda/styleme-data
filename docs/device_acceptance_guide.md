@@ -19,6 +19,77 @@ D:/Android/platform-tools/adb.exe install -r build/app/outputs/flutter-apk/app-r
 > 若 `adb devices` 仍为空：开启手机「开发者选项 → USB 调试」，换数据线（部分线仅充电），
 > 或 Windows 上装厂商 USB 驱动。**这一步是后续全部验收的前置。**
 
+---
+
+## 0.1 HarmonyOS 4.x 设备专章（2026-09-23 实测补充）
+
+**实测设备**：HUAWEI Pura 70 Pro+（HBN-AL80），HarmonyOS 4.x（含 Android 兼容层）→ **可装 apk**。
+
+**实测现象**：`adb devices` 为空，但 USB 枚举里**只有 HDC 接口，没有 ADB 接口**。
+
+```
+VID_12D1&PID_1101&MI_00   HDC Interface    Service=WINUSB      ← 鸿蒙调试
+VID_12D1&PID_1101&MI_01   HUAWEI Pura 70 Pro+  Service=WUDFWpdMtp  ← MTP（正常）
+VID_12D1&PID_5000         "HDC Device"     Service=WINUSB      ← 鸿蒙调试
+```
+
+**根因**：HarmonyOS 4.x 的开发者选项里有**两个独立开关**：
+
+| 开关 | 作用 |
+|---|---|
+| **USB 调试** | 只启用 **HDC**（鸿蒙调试协议），`adb` **看不到** |
+| **"仅充电"模式下允许 ADB 调试** | **必须单独打开**，才会枚举出 ADB Interface |
+
+只开前者 → 只有 HDC；**两者都开** → 同时出现 HDC 与 ADB 接口，`adb devices` 才有输出。
+
+### 开启步骤（手机侧）
+
+1. 设置 → 关于本机 → 连点「版本号」7 次，解锁开发者选项
+2. 设置 → 系统和更新 → 开发人员选项
+3. 打开 **「USB 调试」**
+4. **同时打开「"仅充电"模式下允许 ADB 调试」**（关键，容易漏）
+5. 若列表里有「USB 调试（安全设置）」也一并打开
+6. **拔插数据线**；下拉通知栏，把 USB 连接方式选为 **传输文件(MTP)**
+7. 手机弹出「是否允许 USB 调试？」→ 勾选「始终允许」→ 确定
+
+### 验证
+
+```bash
+python tool/check_usb_enum.py        # 应出现「ADB 调试」角色，且不再是「只有 HDC」
+D:/Android/platform-tools/adb.exe devices    # 应显示 <序列号> device
+```
+
+> ⚠️ **若第 4 步找不到该开关**：说明该 ROM 屏蔽了 ADB 通道（部分华为/荣耀机型如此）。
+> 此时只能走 **HDC**（需 DevEco Studio 的 `hdc.exe`，本机未安装）
+> 或**用 U 盘/文件管理器直接拷贝 apk 手动安装**（见 §0.2）。
+
+### 已排除的误判
+
+排查中被一个**工具 bug** 误导了两轮：旧版 `check_usb_enum.py` 只读
+`Enum\USB\VID_xx&PID_xx` 父节点的值，而该节点是「复合设备」，值本就稀少
+（只有 `DeviceDesc`/`Service=usbccgp`），**真实型号与驱动绑定在实例子键里**。
+所以脚本误报「驱动未装/未知设备」，实际**驱动全部正常**。
+已修正为递归下钻实例子键（2026-09-23）。
+
+---
+
+## 0.2 无 ADB 时的旁路安装（HarmonyOS / 老 Android 通用）
+
+`adb` 不通也能装包，用于验证白屏修复：
+
+**方式 A：手机端直接下载（推荐）**
+1. 把 `build/apk_fixed/StyleMe-1.1.2-universal.apk` 拷到手机（微信文件传输 / U 盘 / 数据线 MTP 拖拽）
+2. 手机「文件管理」找到该 apk → 点击安装
+3. 若提示「禁止安装未知来源应用」→ 设置里允许对应来源
+
+**方式 B：本机通过 MTP 拖拽**
+Windows 资源管理器 → 此电脑 → `HUAWEI Pura 70 Pro+` → 内部存储 → 拖入 apk。
+
+> **务必用通用包**（`app-release.apk`，含全部 ABI），不要用分包，
+> 避免「ABI 不匹配 → 安装失败」干扰白屏结论。
+
+---
+
 ## 1. 部署与首启（关键：无模型也必须可用）
 
 | # | 操作 | 期望 |

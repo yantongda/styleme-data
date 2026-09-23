@@ -9,8 +9,9 @@
   文件写入与端口占用，导致随机构建失败。
 
 用法：
-    python tool/build_aab.py            # 构建 AAB
-    python tool/build_aab.py --apk      # 构建 APK（冒烟）
+    python tool/build_aab.py              # 构建 AAB
+    python tool/build_aab.py --apk        # 构建 APK（按 ABI 拆包）
+    python tool/build_aab.py --universal  # 构建通用 APK（单文件含全部 ABI，便于侧载）
 """
 
 import os
@@ -61,10 +62,10 @@ def kill_blockers():
             print("       " + out.strip()[:200])
 
 
-def build(kind="appbundle"):
+def build(kind="appbundle", split=True):
     args = [DART, "--disable-dart-dev", SNAPSHOT, "build", kind,
             "--release", "--no-pub"]
-    if kind == "apk":
+    if kind == "apk" and split:
         args += ["--split-per-abi"]
     log = os.path.join(ROOT, "build", "build_%s.log" % kind)
     print("[build] " + " ".join(args))
@@ -89,7 +90,10 @@ def report_artifacts():
     print("[version] pubspec.yaml -> %s" % (ver.group(1) if ver else "?"))
     for rel in [
         "build/app/outputs/bundle/release/app-release.aab",
+        "build/app/outputs/flutter-apk/app-release.apk",
         "build/app/outputs/flutter-apk/app-arm64-v8a-release.apk",
+        "build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk",
+        "build/app/outputs/flutter-apk/app-x86_64-release.apk",
     ]:
         p = os.path.join(ROOT, rel)
         if os.path.exists(p):
@@ -100,6 +104,11 @@ def report_artifacts():
 
 if __name__ == "__main__":
     kill_blockers()
-    rc = build("apk" if "--apk" in sys.argv else "appbundle")
+    if "--universal" in sys.argv:
+        rc = build("apk", split=False)
+    elif "--apk" in sys.argv:
+        rc = build("apk", split=True)
+    else:
+        rc = build("appbundle")
     report_artifacts()
     sys.exit(rc)
