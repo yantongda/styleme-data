@@ -121,6 +121,69 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull, reason: '回调异常不应冒泡成 FlutterError');
     });
+
+    // ------------------------------------------------------------------
+    // 回归测试（2026-09-23 设置页「文字竖排成一列」事故）
+    //
+    // 根因：`ButtonStyle.minimumSize` 被当成 **tight 强制尺寸**使用
+    // （`constraints.constrain(minimumSize)`），此前传 `Size(64, 48)` 会把
+    // 按钮宽度钉死为 64dp。按钮落在 `Row` 的 `Expanded` 里时，整行宽度被
+    // 二次挟持，同一 Row 内的兄弟 `Text` 只剩零星空间 → 中文按字换行。
+    //
+    // 这里用「按钮 + 弹性文本」同行布局复现该场景，断言文本必须拿到
+    // 充足宽度（不允许出现单字宽度级别的挤压）。
+    // ------------------------------------------------------------------
+    testWidgets('Expanded 内不挟持父布局宽度（防止同行文本按字换行）',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 400,
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    flex: 1,
+                    child: AppButton(
+                      label: '立即学习',
+                      onPressed: () {},
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    flex: 1,
+                    child: Text('当前模型 Qwen2.5-1.5B（预置版）'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      final Size buttonSize = tester.getSize(find.byType(FilledButton));
+      final Size textSize = tester.getSize(find.text('当前模型 Qwen2.5-1.5B（预置版）'));
+      // 400 - 12(间距) 一分为二 ≈ 194；按钮不得退化成 64dp 固定宽。
+      expect(buttonSize.width, greaterThan(150),
+          reason: '按钮宽度必须跟随 Expanded，而不是被 minimumSize 钉死');
+      expect(textSize.width, greaterThan(120),
+          reason: '同行文本宽度不能被按钮挤压（挤压到个位数即按字换行）');
+    });
+
+    testWidgets('非 expand 时宽度由文案自然撑开，不再锁死在最小值',
+        (WidgetTester tester) async {
+      await _pump(
+        tester,
+        AppButton(
+          label: '清除模型缓存',
+          onPressed: () {},
+        ),
+      );
+      final Size size = tester.getSize(find.byType(FilledButton));
+      // 6 个中文 + 图标 + padding 远宽于旧的 64dp 下限。
+      expect(size.width, greaterThan(64),
+          reason: '宽度应随文案增长（minimumSize 不得作为 tight 尺寸）');
+      expect(size.height, greaterThanOrEqualTo(48));
+    });
   });
 
   group('AppTapArea', () {

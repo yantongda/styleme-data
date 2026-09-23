@@ -26,11 +26,24 @@ import 'screens/zone_annotation_screen.dart';
 
 /// 全站按钮的最小触控目标（Material 基线要求 ≥48dp）。
 ///
-/// 与 [touchTargetSize] 不同：这里约束的是 Material Button 的 minimumSize，
-/// 作用于**全部** FilledButton / OutlinedButton / TextButton（含存量调用点），
-/// 无需逐个改 seesite。自定义组件请用 lib/widgets/app_button.dart 的 AppButton。
+/// ⚠️ **只约束高度，绝不约束宽度**。
+///
+/// `ButtonStyle.minimumSize` 在 `ButtonStyleButton` 里是**强制尺寸**：
+/// 渲染时执行 `constraints.constrain(minimumSize)`，把按钮尺寸钉死在
+/// 该值上（不是「不小于」）。此前写成 `Size(48, 48)` 导致所有
+/// `FilledButton` / `OutlinedButton` / `TextButton` 宽度被锁死为 48dp，
+/// 放在 `Expanded` 或长文案场景下窄得离谱，并反过来把同一 `Row` 内
+/// 兄弟 `Text` 挤到「一字一行」——即设置页大量文字竖排的根因。
+///
+/// 现在只给高度下限，宽度由父约束与文案决定（需要等宽并排时用
+/// `Expanded`，需要撑满时用 `AppButton(expand: true)`）。
+///
+/// `maximumSize` 显式放开到无穷：`ButtonStyleButton` 会把
+/// `minimumSize` / `maximumSize` 一并并入生效约束，若主题链上游残留
+/// 了有限 `maximumSize`，会再次把按钮宽度钉死，这里一次性封死该风险。
 const ButtonStyle _minTapTargetStyle = ButtonStyle(
-  minimumSize: WidgetStatePropertyAll<Size>(Size(48, 48)),
+  minimumSize: WidgetStatePropertyAll<Size>(Size(0, 48)),
+  maximumSize: WidgetStatePropertyAll<Size>(Size.infinite),
 );
 
 /// 应用路由配置（go_router）。
@@ -167,10 +180,11 @@ class StyleMeApp extends StatelessWidget {
       return ThemeData(
         useMaterial3: true,
         colorScheme: scheme,
-        // 触控目标兜底：Material 按钮的 minimumSize 默认是 64×40，视觉高只有 40dp。
-        // 这里统一提到最小 48×48，并把 tapTargetSize 保持默认（padded），
-        // 使全站**所有** Button（含尚未切换到 AppButton 的存量调用点）都满足
-        // Material 48dp 触控基线，消除「看着是按钮、边缘点不中」。
+        // 触控目标兜底：Material 按钮的高度默认只有 40dp（低于 48dp 基线）。
+        // 这里统一把**高度**提到 48dp，宽度交给父约束与文案，
+        // 使全站所有 Button（含尚未切到 AppButton 的存量调用点）都满足
+        // Material 48dp 触控基线，同时不产生「按钮宽度被锁死、挤坏同行文字」
+        // 的副作用（2026-09-23 设置页竖排事故的根因）。
         filledButtonTheme: const FilledButtonThemeData(style: _minTapTargetStyle),
         outlinedButtonTheme:
             const OutlinedButtonThemeData(style: _minTapTargetStyle),

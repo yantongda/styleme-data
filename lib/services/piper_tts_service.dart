@@ -31,6 +31,54 @@ class PiperTtsService {
   /// 神经 TTS 模型是否已就绪（未就绪则走系统原生回退，仍可用）。
   bool get isNeuralReady => SherpaTtsService.instance.isModelLoaded;
 
+  /// 神经 TTS 就绪状态的中文描述（设置页如实展示）。
+  ///
+  /// 见 [probeReadiness]：`isNeuralReady` 为 true 不代表**能出声**，
+  /// 这里给出的是自检后的结论。
+  String get neuralStatusLabel {
+    if (!isNeuralReady) return '未就绪 · models/tts/ 未下载';
+    final (bool ok, String reason) = SherpaTtsService.instance.selfCheck();
+    return ok ? '就绪（可离线发声）' : '模型已加载但无法出声：$reason';
+  }
+
+  /// 播报能力整体自检（设置页「语音播报」行 + 启动日志共用）。
+  ///
+  /// 返回 (是否有任一可发声通道, 中文描述, 命中的通道)。
+  ///
+  /// 判据（与 [TtsChain] 的降级顺序一致）：
+  /// 1. 神经音色：模型加载成功 **且** 能合成出非空样本（[SherpaTtsService.selfCheck]）；
+  /// 2. 系统 TTS：设备装有 TTS 引擎（`getEngines` 非空）且已完成中文配置；
+  /// 3. 两者皆无 → 只能文字显示兜底。
+  ///
+  /// **不申请权限、不发声**，可安全在启动期与设置页调用。
+  Future<(bool, String, String)> probeReadiness() async {
+    // 1) 神经音色。
+    if (useNativeModel && isNeuralReady) {
+      final (bool ok, String reason) = SherpaTtsService.instance.selfCheck();
+      if (ok) return (true, neuralStatusLabel, '离线神经音色');
+      // 加载了但不出声：降级继续查系统 TTS。
+    }
+    // 2) 系统原生 TTS。
+    final bool engineOk =
+        await SherpaTtsService.instance.probeSystemTtsEngine();
+    if (!engineOk) {
+      return (
+        false,
+        '无可发声通道：神经模型未下载，且本机无系统 TTS 引擎',
+        '',
+      );
+    }
+    final bool configured = VoiceService.instance.isTtsReady;
+    if (configured) {
+      return (true, '系统原生音色（已配置中文）', '系统 TTS');
+    }
+    return (
+      false,
+      '系统 TTS 引擎存在但尚未完成中文配置（首次播报时自动重试）',
+      '',
+    );
+  }
+
   /// 幂等初始化：
   /// 1. 预热系统 TTS 引擎（中文 / 语速 / 音调，首次也会请求麦克风权限）；
   /// 2. 初始化 sherpa-onnx 绑定并尝试加载沙盒 `models/tts/` 神经模型；

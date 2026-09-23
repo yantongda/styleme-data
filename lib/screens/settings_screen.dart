@@ -18,6 +18,7 @@ import '../models/model_version.dart';
 import '../services/ecommerce_service.dart';
 import '../services/product_catalog_service.dart';
 import '../services/lora_training_service.dart';
+import '../services/piper_tts_service.dart';
 import '../services/trend_download_service.dart';
 import '../services/voice_pack_service.dart';
 import '../utils/error_feedback.dart';
@@ -320,7 +321,36 @@ class SettingsScreen extends ConsumerWidget {
           '${fileState(mm.isAvailable(ModelType.voiceprint))}'
           ' · voiceprint.tflite',
         ),
-        const _InfoRow('语音识别/合成', '系统原生（端侧 onDevice + flutter_tts）'),
+        // 语音识别 / 合成：如实反映**真实可发声能力**，不再写死一句
+        // 「系统原生」造成「设置页说可用、实际没声音」的误导
+        // （2026-09-23 用户报告「声音出不来」的直接原因之一）。
+        const _InfoRow(
+          '语音识别/合成',
+          '系统原生（端侧 onDevice + flutter_tts）',
+        ),
+        // 神经音色（离线语音包）就绪情况：未下载时明确指出去哪下，
+        // 避免用户以为「应用坏了」。
+        _InfoRow('离线神经音色', PiperTtsService.instance.neuralStatusLabel),
+        FutureBuilder<(bool, String, String)>(
+          future: PiperTtsService.instance.probeReadiness(),
+          builder: (
+            BuildContext context,
+            AsyncSnapshot<(bool, String, String)> snap,
+          ) {
+            if (snap.connectionState != ConnectionState.done) {
+              return const _InfoRow('播报能力自检', '检测中…');
+            }
+            if (snap.hasError) {
+              return _InfoRow('播报能力自检', '检测失败：${snap.error}');
+            }
+            final (bool canSpeak, String detail, String channel) =
+                snap.data ?? (false, '未知', '');
+            return _InfoRow(
+              '播报能力自检',
+              canSpeak ? '正常 · $channel' : '不可用 · $detail',
+            );
+          },
+        ),
         const Divider(height: 16),
         _InfoRow(
           'LLM 当前路径',
@@ -1196,7 +1226,7 @@ class _LoraCardState extends ConsumerState<_LoraCard> {
           'LoRA 适配器',
           _adapterPath == null ? '未导入' : '已导入',
         ),
-        _InfoRow(
+        const _InfoRow(
           '模型加载支持',
           LoraTrainingService.kLoraLoadSupported ? '可用' : '待 llama_cpp_dart 升级',
         ),

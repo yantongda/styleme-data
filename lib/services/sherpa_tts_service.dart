@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter_tts/flutter_tts.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sherpa_onnx/sherpa_onnx.dart';
@@ -33,6 +34,9 @@ class SherpaTtsService {
   OfflineTts? _tts;
   String? _modelDir;
   bool _bindingsInited = false;
+
+  /// 系统 TTS 引擎探测结果缓存（`null` = 尚未探测）。
+  bool? _systemTtsAvailable;
 
   /// 说话人 id（多音色模型用；中文 VITS / MeloTTS 多为单说话人，默认 0）。
   final int _sid = 0;
@@ -123,6 +127,61 @@ class SherpaTtsService {
       return false;
     }
   }
+
+  /// 神经 TTS 的真实可发声性自检：模拟一次最短合成，验证「模型已加载」
+  /// **且能真正产出音频样本**。
+  ///
+  /// 为什么不能只看 [isModelLoaded]：`OfflineTts(config)` 构造成功只说明
+  /// 模型文件语法可读；缺少 `tokens.txt` / `lexicon.txt` / `espeak-ng-data`
+  /// 等配套时，[generate] 会静默返回空样本 → 表现为「设置页显示已加载，
+  /// 但点了播报没声音」。本方法把这种「假就绪」识别出来。
+  ///
+  /// 返回 (是否可发声, 原因)。**不抛异常**，任何失败都转成原因字符串。
+  (bool, String) selfCheck() {
+    if (_tts == null) {
+      return (false, '神经 TTS 模型未加载（models/tts/ 缺失或加载失败）');
+    }
+    try {
+      final GeneratedAudio audio = generate('测试');
+      if (audio.samples.isEmpty) {
+        return (false, '神经 TTS 合成返回空音频（模型配套文件不完整）');
+      }
+      return (true, '神经 TTS 可发声（采样率 ${audio.sampleRate}Hz）');
+    } catch (e) {
+      return (false, '神经 TTS 自检异常：$e');
+    }
+  }
+
+  // -------------------- 能力探测（设置页 / 启动日志共用） --------------------
+
+  /// 系统原生 TTS 引擎是否可用（读取 `flutter_tts.getEngines` 的平台列表）。
+  ///
+  /// 说明：`FlutterTts` 的 `isLanguageAvailable` 在部分 ROM 上恒返回 true，
+  /// 不可靠；`getEngines` 返回空列表才是「设备根本没有 TTS 引擎」的硬证据。
+  /// 该调用是**只读查询**，不申请权限、不发声。
+  ///
+  /// 结果缓存（引擎不会在运行期增减）。失败一律返回 false（保守）。
+  ///
+  /// ⚠️ 并发安全：置位顺序必须是「先算出结果、再写缓存」。
+  /// 若先置位再 await，则 await 期间若有第二次调用进来，会读到
+  /// 已置位的标志而结果仍为 null → 空断言崩溃
+  /// （2026-09-23 由 `ui_responsiveness_test` 捕获）。
+  Future<bool> probeSystemTtsEngine() async {
+    final bool? cached = _systemTtsAvailable;
+    if (cached != null) return cached;
+    bool available;
+    try {
+      final dynamic engines = await FlutterTts().getEngines;
+      available = engines is List && engines.isNotEmpty;
+    } catch (_) {
+      available = false;
+    }
+    _systemTtsAvailable = available;
+    return available;
+  }
+
+  /// 最近一次系统 TTS 探测的结论（未探测过返回 null）。
+  bool? get systemTtsAvailable => _systemTtsAvailable;
 
   /// 卸载模型并释放原生资源。
   void unload() {

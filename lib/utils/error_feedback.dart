@@ -118,6 +118,11 @@ Future<bool> confirmDangerAction(
         FilledButton(
           style: FilledButton.styleFrom(
             backgroundColor: Theme.of(c).colorScheme.error,
+            // ⚠️ 不要在这里设 minimumSize —— ButtonStyle.minimumSize 是
+            // **强制尺寸**而非下限，会把按钮宽度锁死并挟持父布局
+            // （详见 lib/widgets/app_button.dart 内的铁律注释）。
+            // 高度基线由全局 filledButtonTheme 的 minimumSize.height 兜底，
+            // 宽度由父约束 / 文案自然撑开。
           ),
           onPressed: () => Navigator.pop(c, true),
           child: Text(confirmLabel),

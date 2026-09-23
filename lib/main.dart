@@ -103,6 +103,19 @@ Future<void> _bootstrapAfterFirstFrame() async {
     () => PiperTtsService.instance.initialize(requestPermission: false),
   );
 
+  // 播报能力自检：把「到底能不能出声、走哪条通道」写进启动日志。
+  // release 下用户报告「声音出不来」时，这一行就是第一现场证据
+  // （此前只记 initialize 的成败，无法区分「没模型但系统 TTS 可用」与
+  // 「两条通道都没有」）。
+  await BootLog.step('tts.readiness', () async {
+    final (bool canSpeak, String detail, String channel) =
+        await PiperTtsService.instance.probeReadiness();
+    BootLog.mark(
+      'tts.readiness',
+      canSpeak ? '可发声[$channel] | $detail' : '不可发声 | $detail',
+    );
+  });
+
   // 跨端能力画像：检测平台并归档功能可用性矩阵到日志，便于真机复核
   // 「哪一项走了降级」。纯本地读取，无网络、不阻塞。
   await BootLog.step('providerFactory.logMatrix',

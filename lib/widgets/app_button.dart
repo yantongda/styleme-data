@@ -183,12 +183,25 @@ class _AppButtonState extends State<AppButton> {
     final double minHeight = widget.compact ? 40 : 48;
     final double minWidth = widget.compact ? 48 : 64;
 
-    final ButtonStyle baseStyle = ButtonStyle(
-      minimumSize: WidgetStatePropertyAll<Size>(Size(minWidth, minHeight)),
-      // 显式 shrinkWrap：minimumSize 已保证 ≥48dp，避免 Material 再叠一层
-      // minimum 48dp padding 造成行高突变或溢出。
+    // ⚠️ 铁律：**不许给 `ButtonStyle.minimumSize` 传带宽度的尺寸**。
+    //
+    // `ButtonStyleButton` 渲染时算的是
+    // `effectiveConstraints = constraints.enforce(visualDensityConstraints)`
+    // 之后再 `constraints.constrain(minimumSize)` —— 也就是把 minimumSize
+    // 当成 **tight 尺寸强制**，而不是「不小于」。
+    //
+    // 后果（2026-09-23 设置页真机实测）：`Expanded(child: AppButton(label:'立即学习'))`
+    // 落在 Row 里 → 整行被压成 64dp 宽，右侧 `Text` 只剩零星空间，
+    // 中文按字换行 → 设置页大面积「文字竖排成一列」。
+    //
+    // 正确做法：宽度交给父约束（`expand` 才显式撑满），高度靠
+    // [ConstrainedBox] + [tapTargetSize] 撑到 ≥48dp —— 命中框不变，
+    // 但不再反过来挟持父布局宽度。
+    const ButtonStyle baseStyle = ButtonStyle(
+      // 显式 shrinkWrap + 自管最小高度：既满足 ≥48dp 触控基线，
+      // 又不让 Material 再叠一层 48dp padding 造成行高突变或溢出。
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      padding: const WidgetStatePropertyAll<EdgeInsetsGeometry>(
+      padding: WidgetStatePropertyAll<EdgeInsetsGeometry>(
         EdgeInsets.symmetric(horizontal: 12),
       ),
     );
@@ -260,7 +273,16 @@ class _AppButtonState extends State<AppButton> {
     }
 
     if (widget.expand) {
+      // 显式撑满父宽（`double.infinity` 在 Row/Column 里会触发无界错误，
+      // 由调用方保证父约束有界，或改用 `Wrap`）。
       button = SizedBox(width: double.infinity, child: button);
+    } else {
+      // 非撑满：用「最小尺寸」表达 48dp 基线。见 [baseStyle] 注释 ——
+      // 不能用 ButtonStyle.minimumSize（会被当成 tight 强制尺寸）。
+      button = ConstrainedBox(
+        constraints: BoxConstraints(minWidth: minWidth, minHeight: minHeight),
+        child: button,
+      );
     }
     if (widget.tooltip != null) {
       button = Tooltip(message: widget.tooltip!, child: button);
