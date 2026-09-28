@@ -490,6 +490,52 @@ file.writeContent(OutputFileStream(outPath));
 「按住说话没反应」「没声音」「没推荐」在华为上几乎总是**模型没下载成功**
 （而非代码 bug）；下载 OOM 闪退（§7）是模型下载失败的常见根因。
 
+---
+
+## 九、「按住说话一按就闪退 + 没有日志」—— modelType 错配致 native SIGSEGV（2026-09-29）
+
+### 症状
+
+ASR 模型已下载后，**按住说话按钮一按就闪退**，且 `boot_log.txt` **没有任何
+相关记录**。
+
+### 根因（决定性信号：无日志）
+
+「闪退 + 无日志」≈ **native 段错误（SIGSEGV）**：Dart 的 `try/catch`、
+`BootLog`、`debugPrint` 全都来不及执行，进程就被 C++ 直接杀掉。这不是 Dart
+异常，无法靠加 try/catch 兜住。
+
+`SherpaAsrService.loadModel` 有三处配置错误，叠加触发 native 崩溃：
+
+1. **`modelType: 'zipformer2'` 写错（致命）** —— 模型
+   `sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23` 是**第一代 zipformer**
+   （2023-02 发布，encoder 输出多 cache 结构），官方示例明确应填
+   **`zipformer`**。`zipformer2` 只用于 `*-en-2023-06-26` / `chunk-16-left-128`
+   系列。填错会让 C++ 按 zipformer2 的 encoder 输出结构解析 zipformer 模型 →
+   读不存在的输出 tensor → SIGSEGV。
+2. **`numThreads: 2`** —— 14M 小模型多线程是负优化，官方用 1，且降低麒麟
+   onnxruntime 多线程兼容风险。
+3. **无文件完整性预检** —— 直接把（可能损坏的）onnx 喂给 native 构造器。
+
+### 修法
+
+- `modelType: 'zipformer'`、`numThreads: 1`；
+- `loadModel` 开头做 4 文件（encoder/decoder/joiner.onnx + tokens.txt）存在 +
+  非空预检，缺一即降级；
+- `ensureBindings()` 加 try/catch（对齐 TTS 写法），`initBindings()` 抛异常
+  不再从 `loadModel` try 块外冒泡；`loadModel` 内检查 `_bindingsInited`。
+
+### 方法论：「闪退 + 无日志」= native 崩溃
+
+1. **先确认是不是 native 崩溃**：有日志 = Dart 异常（能 catch）；无日志 = 
+   SIGSEGV（catch 不到）。这是排查方向的分水岭。
+2. **核对 FFI 库的配置参数**是否与模型/平台实际匹配（modelType/numThreads/
+   provider/ABI），官方示例是权威。
+3. **文件完整性预检**：任何要喂给 native 的二进制，先存在 + 非空校验，
+   把「下载损坏」挡在 Dart 侧（native 崩溃无法 catch）。
+4. **FFI init 必须 try/catch**：绑定初始化异常不能从业务 try 块外冒泡。
+
+
 
 
 

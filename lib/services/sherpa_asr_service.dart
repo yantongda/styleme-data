@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show debugPrint;
@@ -42,11 +43,20 @@ class SherpaAsrService {
   ///
   /// Flutter 上自动经 `DynamicLibrary.process()` 解析平台库
   /// （sherpa_onnx_android_arm64 等 ffiPlugin 已随包分发 .so）。
+  ///
+  /// ⚠️ 必须 try/catch：`initBindings()` 在 .so 缺失 / ABI 不匹配时抛异常，
+  /// 若任其冒泡会从 [loadModel] 的 try 块**外**逃逸 → 未捕获异常崩溃。
+  /// 与 [SherpaTtsService.ensureBindings] 保持同一防御策略。
   void ensureBindings() {
     if (_bindingsInited) return;
-    initBindings();
-    _bindingsInited = true;
-    debugPrint('[ASR] sherpa-onnx 绑定已初始化');
+    try {
+      initBindings();
+      _bindingsInited = true;
+      debugPrint('[ASR] sherpa-onnx 绑定已初始化');
+    } catch (e, st) {
+      _bindingsInited = false;
+      debugPrint('[ASR] sherpa-onnx 绑定初始化失败（将回退降级）：$e\n$st');
+    }
   }
 
   // -------------------- 模型加载 --------------------
@@ -56,10 +66,41 @@ class SherpaAsrService {
   /// [dir] 需含 `encoder.onnx` / `decoder.onnx` / `joiner.onnx` / `tokens.txt`。
   /// 返回是否加载成功（失败置 [isModelLoaded]=false，上层走降级）。
   ///
-  /// [modelType] 由模型架构决定：zipformer 中文 14M 为 `zipformer2`；
-  /// 真机调试时若加载失败可在此按模型实际类型调整（zipformer / conformer）。
+  /// [modelType] 由模型架构决定，**不可想当然**（2026-09-29 真机「按住说话
+  /// 闪退」根因即此）：
+  /// - `sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23` → **`zipformer`**
+  ///   （第一代 Zipformer，2023-02 发布，encoder 输出多 cache 结构）；
+  /// - 仅 `*-en-2023-06-26` / `chunk-16-left-128` 系列才是 `zipformer2`。
+  /// 官方示例（iOS Model.swift / flutter streaming_asr online_model.dart）即
+  /// 按此区分。填 `zipformer2` 会让 C++ 按 zipformer2 的 encoder 输出结构去
+  /// 解析 zipformer 模型 → 读不存在的输出 tensor → native 段错误（SIGSEGV），
+  /// 进程被系统直接杀掉，Dart 的 try/catch 与启动日志都来不及写 —— 这正是
+  /// 用户「按住说话一按就闪退、且没有任何日志」的表现。
   bool loadModel(String dir) {
     ensureBindings();
+    // 绑定初始化失败（.so 缺失 / ABI 不匹配）→ 直接降级，绝不进 native 构造。
+    if (!_bindingsInited) {
+      _recognizer = null;
+      return false;
+    }
+
+    // ⚠️ 文件完整性预检：把「下载损坏 / 解压不完整」的模型挡在 native 之外。
+    // 残缺的 onnx 喂给 ONNX Runtime 构造器会触发 native 崩溃（SIGSEGV），
+    // 无法被下方 try/catch 捕获。这里先确认四个关键文件都非空，缺一即降级。
+    for (final String name in <String>[
+      'encoder.onnx',
+      'decoder.onnx',
+      'joiner.onnx',
+      'tokens.txt',
+    ]) {
+      final File f = File('$dir/$name');
+      if (!f.existsSync() || f.lengthSync() == 0) {
+        debugPrint('[ASR] 模型文件缺失或为空：$name → 判定为未就绪，走降级');
+        _recognizer = null;
+        return false;
+      }
+    }
+
     try {
       final OnlineModelConfig model = OnlineModelConfig(
         transducer: OnlineTransducerModelConfig(
@@ -68,10 +109,12 @@ class SherpaAsrService {
           joiner: '$dir/joiner.onnx',
         ),
         tokens: '$dir/tokens.txt',
-        numThreads: 2,
+        // 14M 小模型多线程是负优化（线程同步开销远超并行收益），官方用 1；
+        // 同时降低华为麒麟芯片上 onnxruntime 多线程的兼容风险。
+        numThreads: 1,
         provider: 'cpu',
         debug: false,
-        modelType: 'zipformer2',
+        modelType: 'zipformer',
       );
       _recognizer = OnlineRecognizer(OnlineRecognizerConfig(
         model: model,
@@ -83,6 +126,9 @@ class SherpaAsrService {
       debugPrint('[ASR] sherpa-onnx 模型加载成功：$dir');
       return true;
     } catch (e, st) {
+      // 注意：这里能捕获的只是 Dart 侧异常（构造器返回 nullptr 等）；
+      // 若真机仍在此闪退且无日志，说明模型文件损坏触发了 native SIGSEGV，
+      // 需重新下载语音识别模型（配合下方预检已大幅降低该概率）。
       debugPrint('[ASR] sherpa-onnx 模型加载失败：$e\n$st');
       _recognizer = null;
       return false;
