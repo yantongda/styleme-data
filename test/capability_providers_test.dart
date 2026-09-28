@@ -179,6 +179,9 @@ void main() {
       // 华为系设备 build.prop 只命中 huawei/honor、未命中 harmony 时，
       // 若只看 os 会把系统 TTS 误判为可用，走 flutter_tts 静默无声）。
       expect(p.hasSystemTts, isFalse);
+      // 对称：华为系系统 ASR 同样不可用（无 GMS），否则「按住说话」走
+      // speech_to_text 静默失败却提示「需要麦克风权限」。
+      expect(p.hasSystemAsr, isFalse);
     });
 
     test('标准 Android（小米 + GMS）→ SAF 与公共目录扫描可用', () {

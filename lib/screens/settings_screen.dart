@@ -993,17 +993,30 @@ class _InfoRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
+    // 多行值（如「启动日志」的路径列表）保留换行与左对齐；单行值右对齐 +
+    // 超长省略号，避免「value 太长 → 挤压 label 或 value 自身逐字换行竖排」
+    // （2026-09-28 真机「模型管理卡片文字竖排」根因：旧布局用
+    // `Expanded(label) + Text(value)`，value 一长就把 label 压成竖排）。
+    final bool multiline = value.contains('\n');
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Expanded(
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
             child: Text(label, style: theme.textTheme.bodyMedium),
           ),
-          Text(
-            value,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              fontWeight: FontWeight.w600,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              value,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+              textAlign: multiline ? TextAlign.left : TextAlign.right,
+              maxLines: multiline ? null : 1,
+              overflow: multiline ? null : TextOverflow.ellipsis,
             ),
           ),
         ],

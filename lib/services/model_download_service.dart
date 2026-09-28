@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart' as crypto;
@@ -631,46 +632,25 @@ class ModelDownloadService {
     if (!outcome.success) return false;
 
     try {
-      final List<int> bytes = await File(tempPath).readAsBytes();
-      final Archive archive;
-      if (ext == 'zip') {
-        archive = ZipDecoder().decodeBytes(bytes);
-      } else {
-        final List<int> tarBytes = BZip2Decoder().decodeBytes(bytes);
-        archive = TarDecoder().decodeBytes(tarBytes);
-      }
-
-      final Directory dir = Directory(destDir);
-      if (!await dir.exists()) await dir.create(recursive: true);
-
-      int extracted = 0;
-      for (final ArchiveFile file in archive) {
-        final String name = file.name;
-        if (asrMode) {
-          final String? normalized = normalizeAsrFileName(name);
-          if (normalized == null) continue;
-          await File(p.join(destDir, normalized))
-              .writeAsBytes(file.content, flush: true);
-          extracted++;
-        } else {
-          if (!file.isFile) {
-            await Directory(p.join(destDir, name)).create(recursive: true);
-            continue;
-          }
-          await File(p.join(destDir, name))
-              .writeAsBytes(file.content, flush: true);
-          extracted++;
-        }
-      }
+      // ⚠️ 流式解压 + isolate：tar.bz2 模型（如 TTS vits-zh-ll 113MB）若用
+      // `readAsBytes` + `decodeBytes` 整体解压，内存峰值可到数百 MB → OOM
+      // 闪退（2026-09-28 真机「语音合成下载到 99% 闪退」根因）；且 bzip2
+      // 解压是 CPU 密集操作，放主线程会卡 UI / ANR 被杀。故移到 isolate 内
+      // 流式逐文件写盘。
+      final ({int extracted, bool rootOk}) r =
+          await Isolate.run(() => _extractArchiveSync(
+                tempPath: tempPath,
+                destDir: destDir,
+                ext: ext,
+                asrMode: asrMode,
+              ));
 
       // 关键文件校验：ASR 需 encoder.onnx（≥4 文件）；TTS 需 tokens.txt 或
       // model.onnx。归档常带嵌套顶层目录（如 k2-fsa tar.bz2），根目录没有
       // 关键文件时再尝试 resolveModelDir 定位嵌套模型目录，避免误报失败。
-      final bool rootOk = await File(p.join(destDir, 'tokens.txt')).exists() ||
-          await File(p.join(destDir, 'model.onnx')).exists();
       final bool keyOk = asrMode
-          ? extracted >= 4
-          : rootOk || (await resolveModelDir(destDir)) != destDir;
+          ? r.extracted >= 4
+          : r.rootOk || (await resolveModelDir(destDir)) != destDir;
       return keyOk;
     } catch (e) {
       debugPrint('[MODEL] 归档解压失败：$e');
@@ -951,6 +931,87 @@ class ModelDownloadService {
     } finally {
       client.close(force: true);
     }
+  }
+}
+
+// ==================== 归档流式解压（isolate 内执行） ====================
+
+/// 归档解压结果（isolate 返回值，字段须可 sendable）。
+typedef _ArchiveExtractResult = ({int extracted, bool rootOk});
+
+/// 在 isolate 内**流式**解压归档并逐文件写盘。
+///
+/// 顶层函数（供 [Isolate.run] 调用），`@pragma('vm:entry-point')` 防 AOT 摇树。
+/// 全程同步 IO（[InputFileStream] / [OutputFileStream] 以 64KB 缓冲流式读写），
+/// 内存峰值 ≈ 缓冲大小，不随模型体积增长；避免主线程 OOM / ANR。
+@pragma('vm:entry-point')
+_ArchiveExtractResult _extractArchiveSync({
+  required String tempPath,
+  required String destDir,
+  required String ext,
+  required bool asrMode,
+}) {
+  final Directory dir = Directory(destDir);
+  if (!dir.existsSync()) dir.createSync(recursive: true);
+
+  final Archive archive;
+  final InputStream input;
+  String? tarTmp;
+  if (ext == 'zip') {
+    input = InputFileStream(tempPath);
+    archive = ZipDecoder().decodeStream(input);
+  } else {
+    // tar.bz2：先流式 bzip2 解压到临时 .tar，再流式 tar 解码。
+    tarTmp = '$tempPath.tar';
+    final InputStream bzIn = InputFileStream(tempPath);
+    final OutputStream tarOut = OutputFileStream(tarTmp);
+    BZip2Decoder().decodeStream(bzIn, tarOut);
+    bzIn.closeSync();
+    tarOut.closeSync();
+    input = InputFileStream(tarTmp);
+    archive = TarDecoder().decodeStream(input);
+  }
+
+  int extracted = 0;
+  try {
+    for (final ArchiveFile file in archive) {
+      final String name = file.name;
+      if (asrMode) {
+        final String? normalized =
+            ModelDownloadService.normalizeAsrFileName(name);
+        if (normalized == null) continue;
+        _writeStreamSync(file, p.join(destDir, normalized));
+        extracted++;
+      } else {
+        if (!file.isFile) {
+          Directory(p.join(destDir, name)).createSync(recursive: true);
+          continue;
+        }
+        _writeStreamSync(file, p.join(destDir, name));
+        extracted++;
+      }
+    }
+  } finally {
+    input.closeSync();
+    if (tarTmp != null) {
+      try {
+        File(tarTmp).deleteSync();
+      } catch (_) {}
+    }
+  }
+
+  final bool rootOk = File(p.join(destDir, 'tokens.txt')).existsSync() ||
+      File(p.join(destDir, 'model.onnx')).existsSync();
+  return (extracted: extracted, rootOk: rootOk);
+}
+
+/// 流式写单个归档条目到磁盘（不整体读入内存）。
+void _writeStreamSync(ArchiveFile file, String outPath) {
+  final OutputStream out = OutputFileStream(outPath);
+  try {
+    file.writeContent(out);
+  } finally {
+    out.closeSync();
   }
 }
 

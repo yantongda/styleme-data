@@ -230,10 +230,14 @@ class VoiceNotifier extends Notifier<VoiceState> {
         ? await OfflineAsrService.instance.startContinuousListening(onResult: _onResult)
         : await OfflineAsrService.instance.startListening(onResult: _onResult);
     if (!ok) {
-      debugPrint('[ASR] 识别失败：未初始化或麦克风权限被拒');
+      debugPrint('[ASR] 识别启动失败：离线模型未下载或系统识别不可用');
+      // ⚠️ 真机「没法按住说话」的根因通常是**离线语音识别模型未下载**
+      // （华为无 GMS，系统识别不可用），而非权限问题。旧文案误导用户去
+      // 开权限（早已授予），此处明确指向「下载语音识别模型」。
       state = state.copyWith(
         status: VoiceStatus.idle,
-        error: '需要麦克风权限才能使用语音功能，请在设置中开启',
+        error: '语音识别暂不可用：请先到「模型管理」下载「语音识别」模型，'
+            '或改用打字输入',
         continuous: false,
       );
     }

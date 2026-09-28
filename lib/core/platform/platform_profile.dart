@@ -88,7 +88,13 @@ class PlatformProfile {
   /// - iOS：`SFSpeechRecognizer` 可用；
   /// - 标准 Android：`SpeechRecognizer` 通常依赖 GMS 语音服务，可用；
   /// - 华为鸿蒙：**无 GMS → 系统识别不可用**，必须走离线 sherpa-onnx。
-  bool get hasSystemAsr => os == AppPlatform.ios || os == AppPlatform.android;
+  ///
+  /// ⚠️ **必须同时排除华为系**（与 [hasSystemTts] 同因）：华为系
+  /// `huaweiFamily=true` 但 `harmonyHit=false` 时 `os` 落在 android，
+  /// 只看 `os` 会把华为误判为「有系统识别」，走 speech_to_text 静默失败，
+  /// 导致「按住说话没反应」却提示「需要麦克风权限」（2026-09-28 真机）。
+  bool get hasSystemAsr =>
+      os == AppPlatform.ios || (os == AppPlatform.android && !huaweiFamily);
 
   /// 系统原生 TTS 是否可用。
   ///

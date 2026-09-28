@@ -408,4 +408,88 @@ Android TTS API 暴露）。唯一可靠出声路径 = **下载离线神经音�
 3. **是否走了 flutter_tts 而该平台系统 TTS 不可用** —— 华为/鸿蒙无标准
    TTS 引擎，flutter_tts 静默无声。
 
+---
+
+## 七、「下载到 99% 闪退」—— 归档解压 OOM（2026-09-28）
+
+### 症状
+
+华为真机下载「自然语音合成（TTS）」模型（113MB tar.bz2）到 99% 时应用
+**闪退**，重新打开显示「下载失败」。
+
+### 根因
+
+`ModelDownloadService.downloadAndExtractArchive` 把整个归档**读入内存**再解压：
+
+```dart
+// ❌ OOM：113MB tar.bz2 解压后 ~200MB，三层同时驻留内存
+final List<int> bytes = await File(tempPath).readAsBytes();      // 113MB
+final List<int> tarBytes = BZip2Decoder().decodeBytes(bytes);    // +200MB
+final Archive archive = TarDecoder().decodeBytes(tarBytes);      // +200MB
+```
+
+内存峰值数百 MB，且 `readAsBytes`/`decodeBytes` 都是**主线程同步** CPU 密集
+操作 → OOM + 主线程卡死，华为真机直接闪退。
+
+### 修法（流式解压 + isolate）
+
+用 archive 4.3.0 的**流式 API**，在 isolate 内逐文件写盘：
+
+```dart
+// ① bzip2 流式解压到临时 .tar（64KB 缓冲，不整体读入内存）
+BZip2Decoder().decodeStream(InputFileStream(tempPath), OutputFileStream(tarTmp));
+// ② tar 流式解码（readBytes 返回惰性子流视图，不复制）
+final Archive archive = TarDecoder().decodeStream(InputFileStream(tarTmp));
+// ③ 逐文件流式写盘
+file.writeContent(OutputFileStream(outPath));
+```
+
+关键：archive 4.3.0 的 `InputFileStream.readBytes` 返回**惰性子流视图**
+（共享 FileBuffer，不复制数据），`writeContent` 走 `writeStream` 流式写。
+内存峰值从数百 MB 降到 ~64KB。整个解压放在 `Isolate.run` 里，避免主线程卡死。
+
+### 方法论：「下载到 99% 闪退」
+
+下载进度到 99%（分片下载完成）紧接着就是「合并/解压/加载」，闪退几乎都
+发生在**解压或加载**阶段，而不是下载网络层。先查解压实现是否 `readAsBytes`
++ `decodeBytes` 整体读入内存；是就改流式。
+
+---
+
+## 八、「没法按住说话」—— ASR 模型未下载 + hasSystemAsr 误判（2026-09-28）
+
+### 症状
+
+华为真机首次使用：权限只申请了话筒（正常，按需申请），但**按住说话没反应**。
+
+### 根因（两层）
+
+**第 1 层 —— `hasSystemAsr` 对称误判**：与 §6 的 `hasSystemTts` 完全对称，
+华为系（`huaweiFamily=true` 但 `os=android`）被误判为「有系统识别」，走
+`speech_to_text`（华为无 GMS）静默失败，却提示「需要麦克风权限」（误导）。
+
+**第 2 层 —— 离线 ASR 模型未下载**：华为无 GMS → 系统识别不可用，只能靠
+离线 sherpa-onnx ASR（zipformer-zh-14M，70MB，`models/asr/`）。未下载 → 按住
+说话无可用识别通道。
+
+### 修法
+
+- `hasSystemAsr` 加 `!huaweiFamily`（与 `hasSystemTts` 对称）；
+- `_startListening` 失败文案改为「请先到模型管理下载『语音识别』模型」。
+
+### 结论（重要）
+
+华为上三个语音/模型功能都依赖**模型下载**：
+
+| 功能 | 模型 | 大小 |
+| :--- | :--- | :--- |
+| 按住说话（ASR） | sherpa-onnx zipformer-zh-14M | 70MB |
+| 出声（TTS） | sherpa-onnx vits-zh-ll | 113MB |
+| 推荐（LLM） | Qwen2.5 GGUF（可选，规则引擎兜底） | 1066MB |
+
+「按住说话没反应」「没声音」「没推荐」在华为上几乎总是**模型没下载成功**
+（而非代码 bug）；下载 OOM 闪退（§7）是模型下载失败的常见根因。
+
+
+
 
