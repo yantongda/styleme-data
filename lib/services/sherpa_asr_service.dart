@@ -109,6 +109,11 @@ class SherpaAsrService {
     required void Function(String text, bool isFinal) onResult,
   }) async {
     if (_recognizer == null) return false;
+    // ⚠️ 防御性清理：上一次录音若未正常 stop（快速连按 / 手势竞态 / 切后台），
+    // 旧的 _recorder / _stream / _recSub 会残留；直接再 createStream + startStream
+    // 会导致资源叠加泄漏，连按多次后内存耗尽闪退（2026-09-29 真机「按住说话
+    // 按多了闪退」）。这里在每次开始前先 cancel 释放旧资源（只清流，不动模型）。
+    await cancel();
     try {
       _recorder = AudioRecorder();
       final bool perm = await _recorder!.hasPermission();

@@ -136,12 +136,23 @@ class MainActivity : FlutterActivity() {
      *
      * 以太网与 WiFi 同视为非计费（`wifi`）；缺少 ACCESS_NETWORK_STATE 等异常
      * 一律返回 `unknown`，由 Dart 侧按「可能计费」保守提示。
+     *
+     * ⚠️ 2026-09-29 真机「连着 WiFi 却提示等 WiFi」：华为 HarmonyOS 上
+     * `cm.activeNetwork` 在部分 ROM 返回 null（即便已连 WiFi），导致误报
+     * `none`/`unknown`。这里在 activeNetwork 为 null 时回退遍历 [allNetworks]，
+     * 取首个「已联网且已通过验证」的网络，避免把真实 WiFi 判成无网络。
      */
     private fun currentNetworkType(): String {
         return try {
             val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
                 ?: return "unknown"
-            val network = cm.activeNetwork ?: return "none"
+            val network = cm.activeNetwork ?: run {
+                cm.allNetworks.firstOrNull { n ->
+                    val caps = cm.getNetworkCapabilities(n) ?: return@firstOrNull false
+                    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                }
+            } ?: return "none"
             val caps = cm.getNetworkCapabilities(network) ?: return "none"
             when {
                 caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"

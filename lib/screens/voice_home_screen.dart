@@ -12,6 +12,7 @@ import '../core/body_shape.dart';
 import '../core/care_voice_parser.dart';
 import '../core/lifecycle_command_parser.dart';
 import '../core/local_llm.dart';
+import '../core/model_manager.dart';
 import '../core/pose_voice_parser.dart';
 import '../core/personalization_service.dart';
 import '../core/performance_settings.dart';
@@ -47,6 +48,7 @@ import '../utils/app_log.dart';
 import '../widgets/app_button.dart';
 import '../widgets/outfit_preview_card.dart';
 import '../widgets/storage_zone_picker_sheet.dart';
+import '../widgets/trend_inspiration_section.dart';
 import '../widgets/voice_input_bar.dart';
 
 /// 极简语音首页（**语音优先交互主界面**）。
@@ -1062,7 +1064,8 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
     final List<WardrobeItem> wardrobe =
         ref.read(wardrobeProvider).value ?? const <WardrobeItem>[];
     if (wardrobe.isEmpty) {
-      _speak('你的衣橱还是空的，对我说“帮我录入衣服”开始添加吧。');
+      // 衣橱空：引导看趋势灵感 + 录入衣服（趋势灵感区在空态常驻展示）。
+      _speak('衣橱还空着，先看看本周流行趋势吧；想录入衣服，对我说「帮我录入衣服」。');
       return;
     }
     final RecommendationNotifier n = ref.read(recommendationProvider.notifier);
@@ -1401,6 +1404,11 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
   /// 判定以 [LocalLlm.instance.isLoaded] 为准：未加载即推荐引擎在走规则引擎兜底，
   /// 此时提示「点击下载」与事实一致（下载并启用后即切真实 LLM）。
   Widget _buildModelMissingBanner(ThemeData theme) {
+    // ⚠️ 订阅 ModelManager（ChangeNotifier）：真实 LLM 在 ensureLlm 加载成功后
+    // 会 notifyListeners，触发本方法重渲染，从而读到 LocalLlm.isLoaded 的最新值
+    // 并自动隐藏横幅。旧实现只读 LocalLlm.instance.isLoaded（非响应式），
+    // 加载完成后横幅不会自动消失（2026-09-29 真机「模型加载后不自动隐藏」）。
+    ref.watch(modelManagerProvider);
     if (LocalLlm.instance.isLoaded) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -1729,6 +1737,10 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
                         _quickPrompt(theme, '试试说：打开衣橱', '打开衣橱'),
                       ],
                     ),
+                    const SizedBox(height: 8),
+                    // 趋势灵感区：衣橱空态展示流行趋势（纯本地读已下载趋势，
+                    // 未开启时引导去设置开启，零网络）。
+                    const TrendInspirationSection(),
                   ],
                 ),
               ),

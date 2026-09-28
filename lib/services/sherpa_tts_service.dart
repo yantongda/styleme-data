@@ -42,7 +42,10 @@ class SherpaTtsService {
   final int _sid = 0;
 
   /// 语速（1.0 = 原速）。
-  final double _speed = 1.0;
+  ///
+  /// ⚠️ 2026-09-29 真机反馈「语速过快」：sherpa-onnx VITS 原速（1.0）对中文
+  /// 播报偏快，取 0.7 更接近真人语速（与系统 TTS 的 0.5 档位拉开但更自然）。
+  final double _speed = 0.7;
 
   /// 模型是否已加载（未加载时上层回退系统原生 TTS）。
   bool get isModelLoaded => _tts != null;

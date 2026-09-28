@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -12,6 +13,7 @@ import '../models/wardrobe_item.dart';
 import '../services/battery_info.dart';
 import 'constants.dart';
 import 'personalization_model.dart';
+import 'personalization_profile.dart';
 
 /// 端侧个性化微调服务（单例，ChangeNotifier）。
 ///
@@ -47,6 +49,7 @@ class PersonalizationService extends ChangeNotifier {
 
   List<PersonalizationSample> _samples = <PersonalizationSample>[];
   PersonalizationModel? _model;
+  PersonalizationProfile _profile = PersonalizationProfile.empty();
   DateTime? _lastTrainedAt;
   bool _training = false;
   bool _initialized = false;
@@ -63,6 +66,12 @@ class PersonalizationService extends ChangeNotifier {
   DateTime? get lastTrainedAt => _lastTrainedAt;
   bool get isTraining => _training;
   bool get isModelReady => _model != null;
+
+  /// 用户画像（增量归纳的偏好摘要，见 [PersonalizationProfile]）。
+  PersonalizationProfile get profile => _profile;
+
+  /// 画像是否已有偏好（有任一有效反馈）。
+  bool get isProfileReady => !_profile.isEmpty;
   bool get isInitialized => _initialized;
   bool get lastAutoTrainGatePassed => _lastAutoTrainGatePassed;
 
@@ -115,6 +124,14 @@ class PersonalizationService extends ChangeNotifier {
           _lastTrainedAt = DateTime.now(); // 展示性时间（模型存在即视为已训练）
         }
       }
+      // 用户画像（增量归纳的偏好摘要，记忆文档）。
+      final File profileFile = File(p.join(dir.path, 'profile.json'));
+      if (await profileFile.exists()) {
+        final dynamic pf = jsonDecode(await profileFile.readAsString());
+        if (pf is Map<String, dynamic>) {
+          _profile = PersonalizationProfile.fromJson(pf);
+        }
+      }
     } catch (_) {
       // 加载失败保持空状态（可自愈）。
     }
@@ -160,12 +177,26 @@ class PersonalizationService extends ChangeNotifier {
         features: extractItemFeatures(it, occasion),
         label: label,
       ));
+      // 增量更新用户画像（O(1)，不重训）—— 服装越多也无需全量学习。
+      _profile = _profile.update(it, occasion, label);
     }
     if (_samples.length > kMaxSamples) {
       _samples = _samples.sublist(_samples.length - kMaxSamples);
     }
     await _saveSamples();
+    await _saveProfile();
     notifyListeners();
+  }
+
+  /// 画像落盘（记忆文档：profile.json，可读、可归纳）。
+  Future<void> _saveProfile() async {
+    try {
+      final Directory dir = await _dir();
+      final File f = File(p.join(dir.path, 'profile.json'));
+      await f.writeAsString(jsonEncode(_profile.toJson()));
+    } catch (_) {
+      // 写盘失败不影响内存态。
+    }
   }
 
   // ---------------- 训练 ----------------
@@ -254,36 +285,43 @@ class PersonalizationService extends ChangeNotifier {
 
   /// 自动训练条件判定（供 [maybeAutoTrain] 与设置页展示）。
   ///
-  /// 策略（已放宽，P2-11）：样本 ≥ [kMinSamplesForTrain] 即可；电量 >30% 即
-  /// 允许，不再要求充电或 Wi-Fi；foreground 空闲与 background 均可触发。
-  /// 电池信息未知时放行。
+  /// 策略（已放宽，P2-11 + 2026-09-29 充电时机）：
+  /// - 样本 ≥ [kMinSamplesForTrain]；
+  /// - 电量：充电中只需 >10%，未充电需 >30%（充电时更宽松，尽量趁充电训练）；
+  /// - 电池信息未知放行（离线环境无检测亦放行）；
+  /// - 不再要求 Wi-Fi；后台或空闲均可触发。
   Future<bool> autoTrainConditionsMet({bool background = false}) async {
     if (_samples.length < kMinSamplesForTrain) return false;
     final BatteryStatus? battery = await BatteryInfo.instance.read();
-    // 电池信息已知时要求电量 >30%；未知则放行（离线环境无检测亦放行）。
-    if (battery != null &&
-        battery.capacity != null &&
-        battery.capacity! <= 30) {
-      return false;
+    if (battery != null && battery.capacity != null) {
+      final int threshold = battery.charging == true ? 10 : 30;
+      if (battery.capacity! <= threshold) return false;
     }
-    // 充电 / Wi-Fi 不再作为门槛；后台或空闲均可训练。
     return true;
   }
 
   // ---------------- 重排序 ----------------
 
-  /// 用个性化模型对推荐结果重排（模型未就绪 / 无样本时原样返回）。
+  /// 用个性化画像对推荐结果重排（画像未归纳 / 无模型时原样返回）。
   ///
-  /// 打分 = 每套内单品得分均值，降序排列；同分保持原顺序（稳定排序）。
+  /// 打分优先级：**用户画像**（增量归纳，O(1)，无需训练）优先；画像为空时
+  /// 回退 MLP（历史训练产物）；两者皆无则原样返回。打分 = 每套内单品得分
+  /// 均值，降序排列；同分保持原顺序（稳定排序）。
   List<Outfit> rerank(List<Outfit> outfits, String occasion) {
+    if (outfits.length < 2) return outfits;
+    final PersonalizationProfile profile = _profile;
     final PersonalizationModel? model = _model;
-    if (model == null || outfits.length < 2) return outfits;
+    if (profile.isEmpty && model == null) return outfits;
 
     double scoreOf(Outfit o) {
       final List<double> scores = <double>[];
       for (final OutfitItem e in o.validItems) {
         if (e.item == null) continue;
-        scores.add(model.forward(extractItemFeatures(e.item!, occasion)));
+        if (!profile.isEmpty) {
+          scores.add(profile.scoreOf(e.item!, occasion));
+        } else {
+          scores.add(model!.forward(extractItemFeatures(e.item!, occasion)));
+        }
       }
       return scores.isEmpty
           ? 0
@@ -297,14 +335,19 @@ class PersonalizationService extends ChangeNotifier {
 
   // ---------------- 重置 ----------------
 
-  /// 重置：清空样本与模型（沙盒文件一并删除）。
+  /// 重置：清空样本、模型与画像（沙盒文件一并删除）。
   Future<void> reset() async {
     _samples = <PersonalizationSample>[];
     _model = null;
+    _profile = PersonalizationProfile.empty();
     _lastTrainedAt = null;
     try {
       final Directory dir = await _dir();
-      for (final String name in <String>['samples.json', 'model.json']) {
+      for (final String name in <String>[
+        'samples.json',
+        'model.json',
+        'profile.json',
+      ]) {
         final File f = File(p.join(dir.path, name));
         if (await f.exists()) await f.delete();
       }
@@ -354,14 +397,39 @@ void _trainIsolateEntry(_TrainRequest req) {
   req.sendPort.send(weights);
 }
 
-/// 生命周期观察者：App 进入后台（paused / hidden）时触发自动训练。
+/// 生命周期观察者：自动训练的触发时机。
+///
+/// - **退后台**（paused / hidden / inactive）：停掉前台充电轮询，并触发一次
+///   自动训练（样本不够 / 电量不足时内部快速返回，无副作用）；
+/// - **回到前台 + 充电中**：立即检查一次，随后每 5 分钟轮询充电状态，充电中
+///   且条件满足即训练 —— 覆盖「边充边用」场景（2026-09-29 需求：闲置/待机/
+///   充电时自动后台训练）。
 class _PersonalizationLifecycle with WidgetsBindingObserver {
+  Timer? _chargeCheckTimer;
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.inactive) {
-      // 后台执行自动训练（条件不满足时内部快速返回，无副作用）。
+      // 后台：停止前台充电轮询，触发一次自动训练。
+      _chargeCheckTimer?.cancel();
+      _chargeCheckTimer = null;
+      PersonalizationService.instance.maybeAutoTrain();
+    } else if (state == AppLifecycleState.resumed) {
+      // 回到前台：立即查一次充电，并启动周期轮询。
+      _maybeTrainIfCharging();
+      _chargeCheckTimer ??= Timer.periodic(
+        const Duration(minutes: 5),
+        (_) => _maybeTrainIfCharging(),
+      );
+    }
+  }
+
+  /// 充电中才触发训练（不打扰非充电的正常使用）。
+  Future<void> _maybeTrainIfCharging() async {
+    final BatteryStatus? battery = await BatteryInfo.instance.read();
+    if (battery?.charging == true) {
       PersonalizationService.instance.maybeAutoTrain();
     }
   }
@@ -373,7 +441,7 @@ Future<Map<String, String>> personalizationConditionSummary() async {
   final BatteryStatus? battery = await BatteryInfo.instance.read();
   return <String, String>{
     '样本数': '${s.sampleCount} / ${PersonalizationService.kMinSamplesForTrain}',
-    '自动触发': '空闲/后台',
+    '自动触发': '后台 / 充电中',
     '充电中': battery == null
         ? '未知（未检测）'
         : (battery.charging == true ? '是' : '否'),
