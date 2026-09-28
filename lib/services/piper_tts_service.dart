@@ -104,6 +104,10 @@ class PiperTtsService {
   /// 播报中文文本（离线神经优先，系统原生兜底）。
   Future<void> speak(String text) => SherpaTtsService.instance.speak(text);
 
+  /// 仅神经通道播报（不回退系统），返回是否真的发声（供能力降级链使用）。
+  Future<bool> speakNeural(String text) =>
+      SherpaTtsService.instance.speakNeural(text);
+
   /// 停止播报（神经播放 + 系统 TTS 一并停止）。
   Future<void> stop() => SherpaTtsService.instance.stop();
 

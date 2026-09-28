@@ -20,6 +20,13 @@ import 'package:styleme/providers/voice_provider.dart';
 /// 2. `cancelSpeakGuard()` 能真正撤掉计时器 —— 调用后继续推进时间，
 ///    不会再有 timer 挂起（本文件所有用例结束时 `timersPending` 均为空）。
 void main() {
+  // ⚠️ 必须初始化测试绑定：`VoiceNotifier.build` 会注册 TTS 回调 →
+  // `VoiceService.instance` 构造 `FlutterTts`，其内部 `MethodChannel.
+  // setMethodCallHandler` 要求 binary messenger 已就绪，否则断言崩溃
+  // （`Cannot set the method call handler before the binary messenger has
+  // been initialized`）。与 capability_providers_test 同因。
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   ProviderContainer makeContainer() {
     final ProviderContainer container = ProviderContainer();
     addTearDown(container.dispose);

@@ -346,3 +346,66 @@ UI 上的能力声明**必须是异步探测的结果**，不能是硬编码字�
 优先建**启动期分步落盘日志**（本项目：`BootLog` + `boot_log.txt`）。
 把「需要区分的两种失败」变成两条不同的日志行，
 比事后加日志重打一版快得多。
+
+---
+
+## 六、「测试播报显示已发声但没听到」—— 华为系统 TTS 误判（2026-09-28）
+
+### 症状
+
+华为 Pura 70 Pro+（HarmonyOS 4.x）真机：设置页「测试播报」按钮结果
+显示「**已通过 xx 通道发声**」，但耳朵没听到任何声音。
+
+### 根因（三层叠加）
+
+**第 1 层 —— 平台误判（根因）**
+
+HarmonyOS 4.x 的 `/system/build.prop` **没有** `harmony`/`harmonyos`/`hmos`
+/`hongmeng` 特征串（只含 `HUAWEI`）。`PlatformProfileDetector` 的
+`harmonyHit=false`、`huaweiHit=true` → `os` 落在 `AppPlatform.android`。
+
+而 `PlatformProfile.hasSystemTts` 只看 `os`：
+
+```dart
+// ❌ 只看 os：华为（os=android 误判）被当成「有系统 TTS」
+bool get hasSystemTts => os == AppPlatform.ios || os == AppPlatform.android;
+```
+
+**第 2 层 —— 降级链误报已发声**
+
+`TtsChain` 的 `SystemTtsProvider.checkAvailability` 依据 `hasSystemTts=true`
+判可用 → 走 flutter_tts（华为无标准 TTS 引擎，静默无声）。更糟的是
+`NeuralTtsProvider.speak` / `SystemTtsProvider.speak` **无条件返回
+`spoken=true`**，降级链把「无声」当「已发声」。
+
+**第 3 层 —— 旧路径绕过平台判断**
+
+业务播报走 `PiperTtsService.speak` → `SherpaTtsService.speak`，神经未加载时
+直接回退 `VoiceService.speak`（flutter_tts），不经过平台画像判断。
+
+### 修复
+
+| 文件 | 改动 |
+| :--- | :--- |
+| `platform_profile.dart` | `hasSystemTts` 加 `!huaweiFamily` |
+| `sherpa_tts_service.dart` | 新增 `speakNeural`：只神经、返回真实结果 |
+| `tts_provider.dart` | `NeuralTtsProvider.speak` 改用 `speakNeural` 如实返回 |
+| `voice_service.dart` | `speak` 入口加平台判断，华为跳过 flutter_tts |
+
+### 结论（重要）
+
+**华为系设备（无 GMS）没有可靠的系统 TTS 引擎**（「小艺」不通过标准
+Android TTS API 暴露）。唯一可靠出声路径 = **下载离线神经音色模型**
+（sherpa-onnx vits-zh-ll，113MB，Gitee 镜像分片）→ 合成 + MediaPlayer 播放。
+
+### 排查方法论：「显示已发声但没听到」
+
+1. **provider.speak 是否无条件返回 true** —— 降级链靠 `spoken` 决定是否
+   继续降级，无条件 true 会让它停在第一个「看似可用」的实现；
+2. **checkAvailability 是否误判可用** —— 平台画像里 `hasSystemXxx` 不能
+   只看 `os` 大类，必须结合 `huaweiFamily`/`hasGms` 判断「该厂商系统能力
+   是否可靠」；
+3. **是否走了 flutter_tts 而该平台系统 TTS 不可用** —— 华为/鸿蒙无标准
+   TTS 引擎，flutter_tts 静默无声。
+
+

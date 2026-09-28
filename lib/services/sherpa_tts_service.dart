@@ -261,6 +261,38 @@ class SherpaTtsService {
     _fireCancel();
   }
 
+  /// 仅走**神经通道**播报（**不回退系统 TTS**），返回是否真的发声。
+  ///
+  /// 供能力降级链 [NeuralTtsProvider] 使用：链自己负责「神经 → 系统 → 文字」
+  /// 逐级降级，神经这一步必须**如实报告**是否真的合成并播放成功。否则会把
+  /// 「回退到无声的系统 TTS」误当成「已发声」，导致真机「测试播报显示已发声
+  /// 但没听到」（2026-09-28 华为 Pura 70 Pro+ 即此因）。
+  ///
+  /// 返回：
+  /// - `true`：神经合成出**非空样本**且 MediaPlayer 播放成功；
+  /// - `false`：模型未加载 / 合成空样本（假就绪）/ 播放失败。
+  Future<bool> speakNeural(String text) async {
+    final String content = text.trim();
+    if (content.isEmpty) return false;
+    if (_tts == null) return false;
+    try {
+      _fireStart();
+      final GeneratedAudio audio = generate(content);
+      if (audio.samples.isEmpty) {
+        return false; // 假就绪：模型加载了但产不出音频。
+      }
+      final String wavPath = await _writeWav(audio);
+      final bool played = await _playWav(wavPath);
+      return played;
+    } catch (e, st) {
+      debugPrint('[TTS] 神经合成/播放失败：$e\n$st');
+      _fireError(e);
+      return false;
+    } finally {
+      _fireComplete();
+    }
+  }
+
   /// 将合成音频写成 16-bit PCM WAV 文件（临时目录），返回路径。
   Future<String> _writeWav(GeneratedAudio audio) async {
     final Directory tmp = await getTemporaryDirectory();

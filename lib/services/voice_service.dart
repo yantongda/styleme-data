@@ -7,6 +7,7 @@ import 'package:speech_to_text/speech_to_text.dart' as stt;
 
 import '../core/performance_settings.dart';
 import '../core/device_utils.dart';
+import '../core/platform/platform_profile.dart';
 import 'mic_array_service.dart';
 import 'permission_service.dart';
 
@@ -365,6 +366,17 @@ class VoiceService {
   Future<void> speak(String text) async {
     final String content = text.trim();
     if (content.isEmpty) return;
+    // ⚠️ 华为系设备系统 TTS 不稳定/不可用（无 GMS、无标准 TTS 引擎，
+    // flutter_tts 静默无声却报告成功）。这里直接跳过，由上层
+    // [SherpaTtsService] 走离线神经音色；神经也未就绪时如实「无声」，
+    // 而不是假装播了（2026-09-28 华为 Pura 70 Pro+「点了播报没声音」根因之一）。
+    if (!PlatformCapabilities.instance.profile.hasSystemTts) {
+      debugPrint(
+        '[TTS] 系统 TTS 不可用（${PlatformCapabilities.instance.profile.label}）→ 跳过，'
+        '仅走离线神经音色',
+      );
+      return;
+    }
     try {
       // 惰性确保 TTS 已配置（首条播报前完成引擎预热；未初始化则先初始化）。
       if (!_ttsReady) await _initTts();
