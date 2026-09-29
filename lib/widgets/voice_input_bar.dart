@@ -8,6 +8,7 @@ import '../providers/voice_provider.dart';
 import '../services/permission_helper.dart';
 import '../utils/app_log.dart';
 import '../utils/error_feedback.dart';
+import 'scale_tap.dart';
 
 /// 底部语音输入栏。
 ///
@@ -266,16 +267,20 @@ class _VoiceInputBarState extends ConsumerState<VoiceInputBar>
     // 触控目标随屏幕形态放大（手机 48 / 平板 56 / 桌面 64），且不低于 Material 基线 48。
     final double base = math.max<double>(48, touchTargetSize(context));
 
-    return GestureDetector(
-      // 关键：opaque 让整个按钮方块（含图标四周留白）都能命中手势。
-      behavior: HitTestBehavior.opaque,
-      onLongPressStart: blocked ? null : (_) => _begin(),
-      onLongPressEnd: blocked ? null : (_) => _end(),
-      onTap: blocked ? null : _toggle,
-      child: _MicButton(
-        phase: phase,
-        pulse: _waveController,
-        size: base,
+    // ScaleTap 触感反馈：按下缩放 + 松手弹性回弹（权限请求中/播报中禁用）。
+    return ScaleTap(
+      enabled: !blocked,
+      child: GestureDetector(
+        // 关键：opaque 让整个按钮方块（含图标四周留白）都能命中手势。
+        behavior: HitTestBehavior.opaque,
+        onLongPressStart: blocked ? null : (_) => _begin(),
+        onLongPressEnd: blocked ? null : (_) => _end(),
+        onTap: blocked ? null : _toggle,
+        child: _MicButton(
+          phase: phase,
+          pulse: _waveController,
+          size: base,
+        ),
       ),
     );
   }

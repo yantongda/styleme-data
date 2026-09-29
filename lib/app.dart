@@ -47,6 +47,36 @@ const ButtonStyle _minTapTargetStyle = ButtonStyle(
   maximumSize: WidgetStatePropertyAll<Size>(Size.infinite),
 );
 
+/// 丝滑页面转场：从右轻微滑入 + 淡入（easeOutCubic 松手减速），返回时反向。
+///
+/// 替代 Material 默认的 Zoom 转场：滑动 + 淡入更「跟手」，配合 [ScaleTap] 的
+/// 按压缩放，形成游戏般的转场手感。只动 transform/opacity（GPU 合成），60fps。
+class _SilkyPageTransitionsBuilder extends PageTransitionsBuilder {
+  const _SilkyPageTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final CurvedAnimation curve = CurvedAnimation(
+      parent: animation,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+    return SlideTransition(
+      position: Tween<Offset>(
+        begin: const Offset(0.10, 0),
+        end: Offset.zero,
+      ).animate(curve),
+      child: FadeTransition(opacity: curve, child: child),
+    );
+  }
+}
+
 /// 应用路由配置（go_router）。
 final GoRouter _router = GoRouter(  // 启动页先行初始化本地加密数据库，再跳转首页。
   initialLocation: '/splash',
@@ -240,6 +270,16 @@ class StyleMeApp extends StatelessWidget {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
           ),
+        ),
+        // 页面转场：全局丝滑（slide + fade），替代默认 Zoom。
+        pageTransitionsTheme: const PageTransitionsTheme(
+          builders: <TargetPlatform, PageTransitionsBuilder>{
+            TargetPlatform.android: _SilkyPageTransitionsBuilder(),
+            TargetPlatform.iOS: _SilkyPageTransitionsBuilder(),
+            TargetPlatform.windows: _SilkyPageTransitionsBuilder(),
+            TargetPlatform.macOS: _SilkyPageTransitionsBuilder(),
+            TargetPlatform.linux: _SilkyPageTransitionsBuilder(),
+          },
         ),
       );
     }

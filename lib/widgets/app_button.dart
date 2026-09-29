@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../utils/app_log.dart';
+import 'scale_tap.dart';
 
 /// 异步点击回调（等待其完成后按钮自动解除 busy，期间忽略重复点击）。
 typedef AppAsyncCallback = Future<void> Function();
@@ -287,6 +288,10 @@ class _AppButtonState extends State<AppButton> {
     if (widget.tooltip != null) {
       button = Tooltip(message: widget.tooltip!, child: button);
     }
+    // 触感反馈：按下缩放 + 松手弹性回弹（仅可点时，消除「点了没反应」体感）。
+    if (enabled) {
+      button = ScaleTap(child: button);
+    }
     return Semantics(
       button: true,
       enabled: enabled,
@@ -407,7 +412,7 @@ class _AppIconButtonState extends State<AppIconButton> {
         !widget.isDisabled && !loading && (widget.onPressed != null ||
             widget.onPressedAsync != null);
 
-    return Tooltip(
+    final Widget result = Tooltip(
       message: widget.tooltip,
       child: Semantics(
         button: true,
@@ -458,6 +463,8 @@ class _AppIconButtonState extends State<AppIconButton> {
       ),
       ),
     );
+    // 触感反馈：按下缩放 + 松手弹性回弹（仅可点时）。
+    return enabled ? ScaleTap(child: result) : result;
   }
 }
 
@@ -559,7 +566,7 @@ class _AppTapAreaState extends State<AppTapArea> {
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
+    final Widget result = Semantics(
       button: widget.semanticLabel != null,
       label: widget.semanticLabel,
       enabled: true,
@@ -591,5 +598,9 @@ class _AppTapAreaState extends State<AppTapArea> {
           ),
         ),
     );
+    // 触感反馈：按下缩放 + 松手弹性回弹（仅有点击回调时）。
+    return (widget.onTap != null || widget.onTapAsync != null)
+        ? ScaleTap(child: result)
+        : result;
   }
 }
