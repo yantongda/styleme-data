@@ -470,7 +470,9 @@ class _ModelManagementScreenState extends ConsumerState<ModelManagementScreen> {
   }
 
   Widget _buildRamCard(ThemeData theme, ModelProvider mp) {
-    final String tier = DeviceUtils.getRecommendedModelId();
+    // <4GB 设备无可达标档位 → 明确提示走规则引擎（而非显示「null」）。
+    final String tier =
+        DeviceUtils.getRecommendedModelId() ?? '规则引擎（本机内存不跑 LLM）';
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),

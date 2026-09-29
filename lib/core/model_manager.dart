@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
 import 'database_helper.dart';
+import 'device_utils.dart';
 import 'local_llm.dart';
 import 'model_backend.dart';
 import 'model_config.dart';
@@ -313,6 +314,12 @@ class ModelManager extends ChangeNotifier with WidgetsBindingObserver {
   /// - 无模型文件 / 加载失败：规则推理兜底（[LLMService.generate] 自动降级），
   ///   保证「首次推荐按需加载」语义且 UI 不阻塞。
   ///
+  /// ⚠️ **自动选最优（2026-09-29）**：加载前先校验目标模型档位是否被本机
+  /// 内存承受（[DeviceUtils.llmMinRamGb]，与 manifest min_ram_gb 同源）。
+  /// 不达标 → 扫描沙盒全部 GGUF，自动改选「RAM 达标的最大档位」；无任何
+  /// 达标模型 → 不加载，规则引擎兜底。否则 4GB 机加载 1.5B（1GB mmap）会
+  /// 内存压力激增 → 华为 LMK 查杀 → 闪退/白屏（真机实测）。
+  ///
   /// 返回是否可用于推理。
   Future<bool> ensureLlm() async {
     if (_states[ModelType.llm]!.loaded) return true;
@@ -323,8 +330,8 @@ class ModelManager extends ChangeNotifier with WidgetsBindingObserver {
       const ModelLoadState(status: ModelLoadStatus.loading, progress: 0.0),
     );
 
-    final String? path = await ModelPaths.currentPath(ModelType.llm);
-    if (path == null) {
+    final String? initial = await ModelPaths.currentPath(ModelType.llm);
+    if (initial == null) {
       // 无真实模型：规则推理兜底，标记就绪（不占用额外内存）。
       _update(
         ModelType.llm,
@@ -332,6 +339,19 @@ class ModelManager extends ChangeNotifier with WidgetsBindingObserver {
       );
       return true;
     }
+
+    // ⚠️ 内存门槛校验 + 自动改选可达标的最大档位。
+    // 全部档位都不达标（如 3GB 机只有 1.5B）→ 放弃加载，规则引擎兜底。
+    final String? resolved = await _downgradeIfNeeded(initial);
+    if (resolved == null) {
+      debugPrint('[LLM] 本机内存无任何可达标档位 → 跳过加载，规则引擎兜底');
+      _update(
+        ModelType.llm,
+        const ModelLoadState(status: ModelLoadStatus.ready, progress: 1.0),
+      );
+      return true;
+    }
+    final String path = resolved;
 
     // 真实模型：交给统一后端（_LlmBackend → LLMService）在常驻 isolate 内加载
     // （llama.cpp 后端初始化 + GGUF 读取 + 上下文创建），主线程按预算平滑推进
@@ -359,6 +379,21 @@ class ModelManager extends ChangeNotifier with WidgetsBindingObserver {
         );
         return true;
       }
+      // 加载失败：自动尝试更低档位（一次降级机会，避免反复失败）。
+      final String? fallback = await _pickSmallerLlm(path);
+      if (fallback != null) {
+        final bool ok2 = backend != null
+            ? await backend.load(fallback)
+            : false;
+        if (ok2) {
+          await LocalLlm.instance.loadModel(fallback);
+          _update(
+            ModelType.llm,
+            const ModelLoadState(status: ModelLoadStatus.ready, progress: 1.0),
+          );
+          return true;
+        }
+      }
       _update(
         ModelType.llm,
         const ModelLoadState(
@@ -378,9 +413,92 @@ class ModelManager extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  /// 卸载 LLM（释放显存 / 内存）；一般用于深度清理或退出前。
+  /// 内存门槛校验：目标模型档位超出本机 RAM → 自动改选「已下载中 RAM 达标的
+  /// 最大档位」。达标原样返回；无任何达标模型返回 null（规则引擎兜底）。
+  Future<String?> _downgradeIfNeeded(String path) async {
+    try {
+      final double ramGb = await DeviceUtils.getRamGb();
+      final double? paramsB =
+          DeviceUtils.parseModelParamsB(p.basename(path));
+      final double need = DeviceUtils.llmMinRamGb(paramsB);
+      if (ramGb >= need) return path; // 达标：原样加载。
+      debugPrint('[LLM] 内存门槛拦截：${p.basename(path)} 需 ${need}GB，'
+          '本机 ${ramGb.toStringAsFixed(1)}GB → 自动改选更小档位');
+      return await _pickBestLlmForRam(ramGb);
+    } catch (_) {
+      return path; // 检测异常：按原路径（保守不拦截）。
+    }
+  }
+
+  /// 扫描沙盒全部 GGUF，返回「RAM 达标的最大参数档」的路径；无则 null。
+  Future<String?> _pickBestLlmForRam(double ramGb) async {
+    try {
+      final Directory dir = await ModelPaths.modelsDirectory();
+      if (!await dir.exists()) return null;
+      final List<File> ggufs = (await dir.list().toList())
+          .whereType<File>()
+          .where((File f) =>
+              p.extension(f.path).toLowerCase() == '.gguf')
+          .toList();
+      // 按参数规模降序（3b → 1.5b → 0.5b），未知档位排最后。
+      int rank(File f) {
+        final double? b = DeviceUtils.parseModelParamsB(p.basename(f.path));
+        return b == null ? -1 : (b * 100).round();
+      }
+
+      ggufs.sort((File a, File b) => rank(b).compareTo(rank(a)));
+      for (final File f in ggufs) {
+        final double? b = DeviceUtils.parseModelParamsB(p.basename(f.path));
+        if (ramGb >= DeviceUtils.llmMinRamGb(b)) return f.path;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// [failed] 加载失败时，找一个**严格更小**档位的已下载模型（一次降级机会）。
+  Future<String?> _pickSmallerLlm(String failed) async {
+    try {
+      final double ramGb = await DeviceUtils.getRamGb();
+      final Directory dir = await ModelPaths.modelsDirectory();
+      if (!await dir.exists()) return null;
+      final List<File> ggufs = (await dir.list().toList())
+          .whereType<File>()
+          .where((File f) =>
+              p.extension(f.path).toLowerCase() == '.gguf' &&
+              p.basename(f.path) != p.basename(failed))
+          .toList();
+      final int failedRank = (() {
+        final double? b =
+            DeviceUtils.parseModelParamsB(p.basename(failed));
+        return b == null ? 1 << 30 : (b * 100).round();
+      })();
+      int rank(File f) {
+        final double? b = DeviceUtils.parseModelParamsB(p.basename(f.path));
+        return b == null ? -1 : (b * 100).round();
+      }
+
+      ggufs.sort((File a, File b) => rank(b).compareTo(rank(a)));
+      for (final File f in ggufs) {
+        if (rank(f) >= failedRank) continue; // 必须严格更小。
+        final double? b = DeviceUtils.parseModelParamsB(p.basename(f.path));
+        if (ramGb >= DeviceUtils.llmMinRamGb(b)) return f.path;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 卸载 LLM（释放显存 / 内存）；一般用于深度清理、内存压力降级或退出前。
+  ///
+  /// ⚠️ 必须同步复位 [LocalLlm] 的加载标记：真实引擎（LLMService isolate）
+  /// 释放后，若 LocalLlm._loaded 仍为 true，设置页会显示假「已加载」，且
+  /// 规则引擎降级判定失真（2026-09-29 内存压力自动卸载链路引入此同步）。
   Future<void> unloadLlm() async {
     await unloadModel(ModelType.llm);
+    await LocalLlm.instance.unloadModel();
   }
 
   // ==================== 视觉模型（懒加载 + 空闲自动释放） ====================
@@ -514,10 +632,20 @@ class ModelManager extends ChangeNotifier with WidgetsBindingObserver {
   void didHaveMemoryPressure() => onMemoryPressure();
 
   /// 低内存时释放非核心资源：
-  /// - 卸载视觉、声纹模型（非核心，LLM 核心推理保留）；
+  /// - **卸载 LLM（2026-09-29 新增，自动降级核心）**：llama.cpp 常驻 isolate 的
+  ///   1GB mmap + KV cache 是进程 RSS 大头。系统报内存压力时若继续持有，华为
+  ///   LMK 会直接查杀进程 → 闪退；重开时内存仍紧张 → 启动慢/白屏（真机实测）。
+  ///   此处主动 `unloadLlm` 释放（isolate 连同 native 内存一并回收），并在
+  ///   [LocalLlm] 同步复位，下次推荐 [ensureLlm] 按当时内存状况重新选档；
+  /// - 卸载视觉、声纹模型（非核心）；
   /// - 清空图片解码缓存（不可见图片立即释放，下次滚动按需重新解码）。
   void onMemoryPressure() {
     Future<void>(() async {
+      if (_states[ModelType.llm]!.loaded) {
+        await unloadLlm();
+        debugPrint('[LLM] 内存压力 → 已自动卸载 LLM（降级规则引擎），'
+            '下次推荐将按内存重新选档');
+      }
       if (_states[ModelType.imageRecognition]!.loaded) await unloadVision();
       if (_states[ModelType.voiceprint]!.loaded) await unloadVoiceprint();
       // 释放不可见图片的解码缓存，缓解低端机 OOM。

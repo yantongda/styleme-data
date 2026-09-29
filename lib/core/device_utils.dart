@@ -185,16 +185,46 @@ class DeviceUtils {
   ///
   /// 三档模型（均 Q4_K_M 量化）：
   /// - RAM ≥ 8GB → `3b`（高配，可跑 3B）；
-  /// - RAM ≥ 4GB → `1.5b`（中配，默认）；
-  /// - RAM < 4GB → `0.5b`（轻量，保证低端机流畅）。
+  /// - RAM ≥ 6GB → `1.5b`（中配，默认）；
+  /// - RAM ≥ 4GB → `0.5b`（轻量）；
+  /// - RAM < 4GB → null（**不推荐任何 LLM**，走规则引擎）。
   ///
-  /// 返回语义档位而非具体文件名：具体模型由 manifest 按 [minRamGb] 过滤后
-  /// 取匹配档位。返回 null 当且仅当设备极度受限且没有匹配档位（极少见）。
-  static String getRecommendedModelId() {
+  /// ⚠️ 门槛必须与 manifest.json 的 `min_ram_gb` 严格一致（0.5B→4 / 1.5B→6 /
+  /// 3B→8）。此前 `≥4GB → 1.5b` 与清单「1.5B 需 6GB」矛盾：4GB 设备被推荐下载
+  /// 1.5B，加载 1GB mmap 后必然内存压力激增 → 华为 LMK 查杀 → 闪退/白屏
+  /// （2026-09-29 真机「时有白屏和自动退出」根因）。
+  ///
+  /// 返回 null 当且仅当设备极度受限（<4GB）：任何 GGUF 都不推荐。
+  static String? getRecommendedModelId() {
     final int ramMb = _syncRamMb();
     if (ramMb >= 8 * 1024) return '3b';
-    if (ramMb >= 4 * 1024) return '1.5b';
-    return '0.5b';
+    if (ramMb >= 6 * 1024) return '1.5b';
+    if (ramMb >= 4 * 1024) return '0.5b';
+    return null;
+  }
+
+  /// 解析模型文件名中的参数规模（单位 B，公开版）。
+  ///
+  /// `qwen2.5-1.5b-instruct-q4_k_m.gguf` → 1.5；`...0.5b...` → 0.5；
+  /// 解析失败返回 null（未知档位按保守门槛处理，见 [llmMinRamGb]）。
+  static double? parseModelParamsB(String fileName) =>
+      _parseModelParamsB(fileName);
+
+  /// 某参数规模的 LLM 在本机加载所需的最低内存（GB）。
+  ///
+  /// 与 manifest.json 各档位的 `min_ram_gb` 一致：
+  /// - ≤ 0.5B → 4GB；
+  /// - ≤ 1.5B → 6GB；
+  /// - ≤ 3B（含更大）→ 8GB；
+  /// - 未知档位 → 6GB（保守，宁降级不冒险）。
+  ///
+  /// 这是**加载门槛**（运行时判断用），与清单的**下载过滤门槛**同源，保证
+  /// 「推荐下载的」与「实际会加载的」永远一致，杜绝 4GB 机加载 1.5B 的矛盾。
+  static double llmMinRamGb(double? paramsB) {
+    if (paramsB == null) return 6;
+    if (paramsB <= 0.5) return 4;
+    if (paramsB <= 1.5) return 6;
+    return 8;
   }
 
   /// 依据设备内存推荐推理线程数（n_threads）。

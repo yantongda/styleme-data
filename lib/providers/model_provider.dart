@@ -51,7 +51,8 @@ class ModelProvider extends ChangeNotifier {
   double get ramGb => _ramGb;
 
   /// 设备推荐 LLM 档位 id（[DeviceUtils.getRecommendedModelId]）。
-  String get recommendedId => DeviceUtils.getRecommendedModelId();
+  /// <4GB 设备返回 null（本机内存不跑 LLM，走规则引擎）。
+  String? get recommendedId => DeviceUtils.getRecommendedModelId();
 
   /// 过滤后的模型清单（已按内存过滤、推荐置顶、系统原生保留）。
   List<ModelInfo> _models = const <ModelInfo>[];

@@ -781,7 +781,9 @@ class _FirstRunGuideScreenState extends ConsumerState<FirstRunGuideScreen> {
       if (llms.isEmpty) return null;
 
       // 档位码（3b / 1.5b / 0.5b）是清单 id 的子串（如 qwen2.5-1.5b-q4_k_m）。
-      final String tier = DeviceUtils.getRecommendedModelId();
+      // <4GB 设备无可达标档位 → 返回 null（调用方兜底文案，不引导下载 LLM）。
+      final String? tier = DeviceUtils.getRecommendedModelId();
+      if (tier == null) return null;
       for (final ModelInfo m in llms) {
         if (m.id.toLowerCase().contains(tier)) return m;
       }
