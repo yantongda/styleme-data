@@ -13,6 +13,7 @@ import 'model_config.dart';
 /// - [tts]：语音合成（文字转语音）。
 /// - [voiceprint]：声纹（说话人验证 / 锁定）。
 /// - [diffusion]：扩散模型（AI 试穿图等图像生成，自训练目标）。
+/// - [kws]：关键词唤醒（前台语音唤醒词检测，如「小衣小衣」）。
 enum ModelType {
   llm,
   imageRecognition,
@@ -20,7 +21,8 @@ enum ModelType {
   asr,
   tts,
   voiceprint,
-  diffusion;
+  diffusion,
+  kws;
 
   /// 模型类型 -> 配置（文件名 / 显示名 / 版本 / 加载参数 / 下载端点）。
   ///

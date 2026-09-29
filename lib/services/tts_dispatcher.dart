@@ -1,4 +1,5 @@
 import 'piper_tts_service.dart';
+import 'providers/provider_factory.dart';
 import 'voice_pack_service.dart';
 import 'voice_service.dart';
 
@@ -70,22 +71,9 @@ class TtsDispatcher {
         text: content,
       );
     }
-    try {
-      // PiperTtsService 内部：神经优先，失败自动回退系统 TTS。
-      await PiperTtsService.instance.speak(content);
-    } catch (_) {
-      // 神经与系统 TTS 均失败：文字兜底。
-      return TtsSpeakResult(
-        spoken: false,
-        channel: TtsOutputChannel.textOnly,
-        text: content,
-      );
-    }
-    return TtsSpeakResult(
-      spoken: true,
-      channel: neuralReady ? TtsOutputChannel.neural : TtsOutputChannel.system,
-      text: content,
-    );
+    // 走能力抽象层：神经音色 → 系统 TTS → 文字显示，逐级降级并记录轨迹。
+    // 鸿蒙上系统 TTS 被判为不稳定 → 自动跳过，直接走离线音色。
+    return ProviderFactory.instance.tts.speak(content);
   }
 
   /// 停止播报（神经播放 + 系统 TTS 一并停止）。

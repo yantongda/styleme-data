@@ -377,8 +377,8 @@ void main() {
       await DatabaseHelper.instance.close();
     });
 
-    test('kDatabaseVersion 已升级到 17', () {
-      expect(kDatabaseVersion, 17);
+    test('kDatabaseVersion 已升级到 18', () {
+      expect(kDatabaseVersion, 18);
     });
 
     test('全新建库含购买记录表', () async {

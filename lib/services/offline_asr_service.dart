@@ -5,6 +5,8 @@ import 'package:path/path.dart' as p;
 
 import '../core/device_utils.dart';
 import '../core/model_paths.dart';
+import 'providers/asr_provider.dart';
+import 'providers/provider_factory.dart';
 import 'sherpa_asr_service.dart';
 import 'voice_service.dart';
 
@@ -34,6 +36,32 @@ class OfflineAsrService {
   /// 当前是否已启用 sherpa-onnx 离线识别（模型已加载）。
   bool get nativeActive => SherpaAsrService.instance.isModelLoaded;
 
+  // -------------------- 能力抽象层（跨端统一入口） --------------------
+
+  /// 降级链实现（缓存）。
+  AsrProvider? _chain;
+
+  /// 当前生效的识别实现。
+  ///
+  /// 由 [ProviderFactory] 按平台装配：
+  /// - 鸿蒙 → 离线 only（系统识别不可用）；
+  /// - iOS / 标准 Android → 离线优先，未下载时才退系统；
+  /// - [useNativeModel] 置 false → 只用系统实现（保留旧语义）。
+  AsrProvider get provider {
+    final AsrProvider? c = _chain;
+    if (c != null) return c;
+    if (useNativeModel) {
+      return _chain = ProviderFactory.instance.asr;
+    }
+    return _chain = AsrChain(
+      providers: <AsrProvider>[
+        SystemAsrProvider(),
+        const TextFallbackAsrProvider(),
+      ],
+      policy: AsrPolicy.systemFirst,
+    );
+  }
+
   // -------------------- 初始化 --------------------
 
   /// 幂等初始化：优先尝试加载 sherpa-onnx 离线模型；失败回退系统原生。
@@ -45,7 +73,7 @@ class OfflineAsrService {
       return true;
     }
     debugPrint('[ASR] OfflineAsrService → 回退系统原生识别');
-    return VoiceService.instance.initialize();
+    return provider.initialize();
   }
 
   /// 预热 ASR（不申请麦克风权限）：优先 sherpa 绑定，回退系统引擎预热。
@@ -55,7 +83,7 @@ class OfflineAsrService {
       return;
     }
     debugPrint('[ASR] OfflineAsrService.warmUp → 预热系统端侧识别引擎');
-    await VoiceService.instance.warmUpAsr();
+    await provider.warmUp();
   }
 
   /// 尝试加载 sherpa-onnx 模型（幂等：已加载直接返回 true）。
@@ -101,8 +129,8 @@ class OfflineAsrService {
     if (native.isModelLoaded) {
       return native.startListening(onResult: onResult);
     }
-    // 回退系统原生。
-    return VoiceService.instance.startListening(onResult: onResult);
+    // 回退系统原生（鸿蒙上由 AsrChain 自动跳过 → 直接提示文字输入）。
+    return provider.startListening(onResult: onResult);
   }
 
   /// 开始持续聆听（远场语音 / 试衣镜预留）。
@@ -113,7 +141,7 @@ class OfflineAsrService {
     if (native.isModelLoaded) {
       return native.startListening(onResult: onResult);
     }
-    return VoiceService.instance.startContinuousListening(onResult: onResult);
+    return provider.startContinuousListening(onResult: onResult);
   }
 
   /// 停止聆听并返回最终识别文本（无结果返回空串）。
@@ -122,7 +150,7 @@ class OfflineAsrService {
     if (native.isModelLoaded && native.isListening) {
       return native.stopListening();
     }
-    return VoiceService.instance.stopListening();
+    return provider.stopListening();
   }
 
   /// 取消聆听并丢弃结果。
@@ -132,6 +160,6 @@ class OfflineAsrService {
       await native.cancel();
       return;
     }
-    await VoiceService.instance.cancelListening();
+    await provider.cancelListening();
   }
 }

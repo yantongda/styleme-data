@@ -84,7 +84,7 @@ void main() {
   // 1. ModelType 注册表与命名规范
   // ============================================================
   group('ModelType 注册表', () {
-    test('枚举含 7 个类型：llm/imageRecognition/segmentation/asr/tts/voiceprint/diffusion',
+    test('枚举含 8 个类型：llm/imageRecognition/segmentation/asr/tts/voiceprint/diffusion/kws',
         () {
       expect(
         ModelType.values.map((ModelType t) => t.name).toList(),
@@ -96,6 +96,7 @@ void main() {
           'tts',
           'voiceprint',
           'diffusion',
+          'kws',
         ],
       );
     });

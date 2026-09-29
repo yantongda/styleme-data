@@ -46,12 +46,13 @@ void main() {
       expect(yaml.contains('assets/model_manifest.json'), isFalse);
     });
 
-    test('解析出 5 个模型（3 个 LLM + asr + tts）', () {
+    test('解析出 6 个模型（3 个 LLM + asr + tts + kws）', () {
       final List<ModelInfo> all = parsedManifest();
-      expect(all, hasLength(5));
+      expect(all, hasLength(6));
       expect(all.where((ModelInfo m) => m.type == ModelType.llm), hasLength(3));
       expect(all.where((ModelInfo m) => m.type == ModelType.asr), hasLength(1));
       expect(all.where((ModelInfo m) => m.type == ModelType.tts), hasLength(1));
+      expect(all.where((ModelInfo m) => m.type == ModelType.kws), hasLength(1));
     });
 
     test('简写字段被正确解析（quant / context_length 未丢失）', () {

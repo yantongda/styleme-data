@@ -150,6 +150,22 @@ class SettingsScreen extends ConsumerWidget {
           // 个性化：端侧微调状态（样本 / 训练 / 重置）。
           _buildPersonalizationCard(theme, ref),
           const SizedBox(height: 16),
+          // 对话记录：回看「我 ↔ App」的对话历史（本地零网络）。
+          SectionCard(
+            title: '对话记录',
+            subtitle: '回看你与 App 的每一轮对话 · 仅存本机',
+            children: <Widget>[
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.forum_outlined),
+                title: const Text('查看对话记录'),
+                subtitle: const Text('语音与打字输入的历史对话，可一键清空'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.push('/conversation-history'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
           // 试衣镜模式：大屏试穿体验入口（未来试衣镜 APP 的基础页面）。
           SectionCard(
             title: '试衣镜模式',

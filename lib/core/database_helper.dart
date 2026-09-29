@@ -233,6 +233,9 @@ class DatabaseHelper {
 
     // 18) 语音包购买记录表（v17：语音包商业化的本地解锁依据）。
     await _createPurchasedVoicePacksTable(db);
+
+    // 19) 对话记录表（v18：用户 ↔ App 对话历史）。
+    await _createConversationHistoryTable(db);
   }
 
   /// 建电商推荐三张表（统一开关）。
@@ -634,6 +637,11 @@ class DatabaseHelper {
     if (oldVersion < 17) {
       await _createPurchasedVoicePacksTable(db);
     }
+    // v17 -> v18：对话记录——新建 conversation_history 表
+    //（CREATE TABLE IF NOT EXISTS 幂等，任意起点升级均安全）。
+    if (oldVersion < 18) {
+      await _createConversationHistoryTable(db);
+    }
     // 后续版本在此按 oldVersion 分支继续追加迁移（如 ALTER TABLE / 建新表）。
   }
 
@@ -817,6 +825,22 @@ class DatabaseHelper {
         purchase_time TEXT NOT NULL
       )
     ''');
+  }
+
+  /// 建对话记录表（v18）：用户 ↔ App 的每一轮对话，纯本地、零网络。
+  Future<void> _createConversationHistoryTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS conversation_history (
+        id TEXT PRIMARY KEY,
+        role TEXT NOT NULL DEFAULT 'user',
+        text TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_conversation_created_at '
+      'ON conversation_history (created_at)',
+    );
   }
 
   // -------------------- 语音包购买记录（类型化 CRUD） --------------------

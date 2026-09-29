@@ -112,4 +112,11 @@ const Map<ModelType, ModelConfig> kModelConfigs =
     defaultVersion: '未接入',
     fileExtension: 'onnx',
   ),
+  ModelType.kws: ModelConfig(
+    type: ModelType.kws,
+    defaultFileName: '',
+    displayName: '语音唤醒',
+    defaultVersion: '预置版',
+    fileExtension: '',
+  ),
 };

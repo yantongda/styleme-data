@@ -255,7 +255,8 @@ class ModelManager extends ChangeNotifier with WidgetsBindingObserver {
         return true;
       case ModelType.asr:
       case ModelType.tts:
-        // 当前走系统原生能力（speech_to_text onDevice / flutter_tts）。
+      case ModelType.kws:
+        // 当前走系统原生能力（speech_to_text / flutter_tts / 专用 KWS 服务）。
         return false;
     }
   }

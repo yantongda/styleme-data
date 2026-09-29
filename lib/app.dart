@@ -6,6 +6,7 @@ import 'models/outfit.dart';
 import 'models/storage_furniture.dart';
 import 'models/wardrobe_item.dart';
 import 'screens/add_item_screen.dart';
+import 'screens/conversation_history_screen.dart';
 import 'screens/fit_preview_screen.dart';
 import 'screens/first_run_guide.dart';
 import 'screens/item_detail_screen.dart';
@@ -158,6 +159,12 @@ final GoRouter _router = GoRouter(  // 启动页先行初始化本地加密数�
       path: '/organize',
       builder: (BuildContext context, GoRouterState state) =>
           const OrganizeScreen(),
+    ),
+    // 对话记录：回看「我 ↔ App」的对话历史（本地零网络）。
+    GoRoute(
+      path: '/conversation-history',
+      builder: (BuildContext context, GoRouterState state) =>
+          const ConversationHistoryScreen(),
     ),
   ],
 );

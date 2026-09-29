@@ -67,6 +67,8 @@ class ScannedModelFile {
         return '声纹';
       case ModelType.diffusion:
         return '扩散模型';
+      case ModelType.kws:
+        return '语音唤醒';
     }
   }
 }

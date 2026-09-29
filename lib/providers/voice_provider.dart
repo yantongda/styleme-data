@@ -53,6 +53,16 @@ class VoiceState {
   /// 是否需要进行声纹验证（已录入声纹且开启锁定时，未通过验证的命令被拒）。
   final bool needsVerification;
 
+  /// App 最近一次回复的文字（**视觉字幕兜底**）。
+  ///
+  /// 华为/鸿蒙的系统 TTS 无声时，若只靠播报反馈，用户会误以为「点发送
+  /// 没反应、没结果」。此字段让 App 的每次回复都以文字形式显示在首页
+  /// 字幕条上，无论有没有声音都能看到（2026-09-29「点发送不发送」根因）。
+  final String lastReply;
+
+  /// 回复序号（每次回复自增，确保连续相同文本也能触发字幕刷新）。
+  final int replySeq;
+
   const VoiceState({
     this.status = VoiceStatus.idle,
     this.partialText = '',
@@ -61,6 +71,8 @@ class VoiceState {
     this.initialized = false,
     this.continuous = false,
     this.needsVerification = false,
+    this.lastReply = '',
+    this.replySeq = 0,
   });
 
   VoiceState copyWith({
@@ -73,6 +85,8 @@ class VoiceState {
     bool? initialized,
     bool? continuous,
     bool? needsVerification,
+    String? lastReply,
+    int? replySeq,
   }) {
     return VoiceState(
       status: status ?? this.status,
@@ -82,6 +96,8 @@ class VoiceState {
       initialized: initialized ?? this.initialized,
       continuous: continuous ?? this.continuous,
       needsVerification: needsVerification ?? this.needsVerification,
+      lastReply: lastReply ?? this.lastReply,
+      replySeq: replySeq ?? this.replySeq,
     );
   }
 
@@ -320,6 +336,19 @@ class VoiceNotifier extends Notifier<VoiceState> {
   /// 清空错误信息（提示已展示）。
   void clearError() {
     state = state.copyWith(clearError: true);
+  }
+
+  /// 记录 App 的回复文字（视觉字幕兜底，与 TTS 播报解耦）。
+  ///
+  /// 无论 TTS 是否开启 / 是否有声，都调用本方法，保证首页字幕条始终
+  /// 展示回复内容。replySeq 自增确保连续相同文本也能触发 UI 刷新。
+  void showReply(String text) {
+    final String trimmed = text.trim();
+    if (trimmed.isEmpty) return;
+    state = state.copyWith(
+      lastReply: trimmed,
+      replySeq: state.replySeq + 1,
+    );
   }
 
   // -------------------- 语音合成 --------------------

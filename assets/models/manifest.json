@@ -116,6 +116,25 @@
         27262976,
         9788388
       ]
+    },
+    {
+      "type": "kws",
+      "id": "kws",
+      "name": "语音唤醒（sherpa-onnx KWS）",
+      "description": "端侧关键词唤醒（zipformer 3.3M），前台说「小衣小衣」呼叫我，零网络。",
+      "size_mb": 30,
+      "file_name": "sherpa-onnx-kws-zipformer-wenetspeech-3.3M-2024-01-01.tar.bz2",
+      "download_urls": [
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-wenetspeech-3.3M-2024-01-01.tar.bz2"
+      ],
+      "md5": "",
+      "priority": 3,
+      "min_ram_gb": 0,
+      "quant": "fp32",
+      "use_case": "前台语音唤醒（关键词检测，免提手）",
+      "archive_type": "tar.bz2",
+      "note": "国内镜像待上传（Gitee）；上游备份：GitHub Releases。",
+      "size_bytes": 30000000
     }
   ],
   "voice_packs": [

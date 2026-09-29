@@ -76,7 +76,11 @@ const String kDatabaseName = 'styleme.db';
 /// pack_id 唯一 / purchase_type（iap / redeem）/ order_id / price /
 /// purchase_time）。购买信息仅存本地沙盒，不上传；付费语音包的解锁、
 /// 兑换码兑换结果与恢复购买都以本表为准。增量迁移（新建表），不丢数据。
-const int kDatabaseVersion = 17;
+///
+/// v18：对话记录——新建 `conversation_history` 表（用户 ↔ App 的对话历史：
+/// role（user/assistant）/ text / created_at）。纯本地、零网络，供「对话记录」
+/// 页回看。增量迁移（新建表），不丢数据。
+const int kDatabaseVersion = 18;
 
 /// 应用版本号（展示用；与 pubspec.yaml `version` 保持同步）。
 ///

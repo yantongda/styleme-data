@@ -36,6 +36,7 @@ import '../providers/wardrobe_provider.dart';
 import '../providers/model_scan_provider.dart';
 import '../providers/pose_provider.dart';
 import '../services/care_knowledge.dart';
+import '../services/conversation_service.dart';
 import '../services/location_service.dart';
 import '../services/temporary_location_service.dart';
 import '../services/organize_service.dart';
@@ -44,6 +45,7 @@ import '../services/voice_service.dart';
 import '../services/model_scan_service.dart';
 import '../services/pose_auto_switcher.dart';
 import '../services/shared_model_import_service.dart';
+import '../services/sherpa_kws_service.dart';
 import '../utils/app_log.dart';
 import '../widgets/app_button.dart';
 import '../widgets/outfit_preview_card.dart';
@@ -84,6 +86,15 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
 
   /// 文本输入控制器（打字提交指令，语音识别不可用时的兜底通道）。
   final TextEditingController _textController = TextEditingController();
+
+  /// 是否开启「语音唤醒」模式（前台 KWS 监听唤醒词，免提手）。
+  bool _wakeMode = false;
+
+  /// 是否正在监听唤醒词（KWS 录音中）。
+  bool _kwsListening = false;
+
+  /// 唤醒后免提手聆听的超时计时器（到点自动停止聆听、回到 KWS 待命）。
+  Timer? _wakeListenTimer;
 
   @override
   void initState() {
@@ -142,6 +153,9 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
   void dispose() {
     _sharedSub?.cancel();
     _textController.dispose();
+    _wakeListenTimer?.cancel();
+    // 退出页面时停止 KWS 唤醒监听，避免录音资源泄漏（fire-and-forget）。
+    SherpaKwsService.instance.stop();
     super.dispose();
   }
 
@@ -199,6 +213,8 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
 
   Future<void> _handleFinalText(String text) async {
     if (text.isEmpty) return;
+    // 记录用户对话（对话历史：语音/打字统一在此汇聚）。
+    unawaited(ConversationService.instance.recordUser(text));
     // 仅当首页为当前顶层路由时消费语音指令：被位置指引等子页面覆盖时
     // 交由子页面处理，避免「衬衫在哪」等指令被首页抢走。
     if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
@@ -207,6 +223,9 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
 
     // 0) POSE 语音指令（必须在推荐类解析**之前**，否则「换」会被推荐流程吃掉）。
     if (_tryPoseVoice(text)) return;
+
+    // 0') 语音退出：唤醒模式下说「退出/再见/关闭语音」退出唤醒（免提手结束）。
+    if (_tryExitWakeCommand(text)) return;
 
     final List<WardrobeItem> wardrobe =
         ref.read(wardrobeProvider).value ?? const <WardrobeItem>[];
@@ -325,6 +344,91 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
   }
 
   /// 导航指令：衣橱 / 设置 / 档案 / 录入。返回是否命中。
+  // -------- 语音唤醒（前台 KWS + 语音退出） --------
+
+  /// 是否命中语音退出命令（唤醒模式下「退出/再见/关闭语音」）。
+  bool _tryExitWakeCommand(String text) {
+    if (!_wakeMode) return false;
+    if (text.contains('退出') ||
+        text.contains('再见') ||
+        text.contains('关闭语音') ||
+        text.contains('停止聆听') ||
+        text.contains('退出唤醒')) {
+      _exitWakeMode();
+      _speak('已退出语音唤醒模式。');
+      return true;
+    }
+    return false;
+  }
+
+  /// 开关语音唤醒模式。
+  Future<void> _toggleWakeMode() async {
+    if (_wakeMode) {
+      await _exitWakeMode();
+      _speak('已退出语音唤醒模式。');
+      return;
+    }
+    setState(() => _wakeMode = true);
+    await _startKwsListening();
+  }
+
+  /// 加载 KWS 模型并开始前台唤醒监听。
+  Future<void> _startKwsListening() async {
+    final String? dir = await SherpaKwsService.modelDirectory();
+    if (dir == null) {
+      if (mounted) setState(() => _wakeMode = false);
+      _speak('语音唤醒需要先下载「唤醒模型」，请到「模型管理」下载后重试。');
+      return;
+    }
+    final SherpaKwsService kws = SherpaKwsService.instance;
+    if (!kws.isModelLoaded && !kws.loadModel(dir)) {
+      if (mounted) setState(() => _wakeMode = false);
+      _speak('唤醒模型加载失败，请重新下载唤醒模型。');
+      return;
+    }
+    final bool ok = await kws.startListening(onWake: _onWake);
+    if (!mounted) return;
+    if (ok) {
+      setState(() => _kwsListening = true);
+      _speak('已开启语音唤醒，说「小衣小衣」呼叫我，说「退出」结束。');
+    } else {
+      setState(() => _wakeMode = false);
+      _speak('唤醒监听启动失败，请检查麦克风权限后重试。');
+    }
+  }
+
+  /// 命中唤醒词：停止 KWS，进入免提手聆听（超时自动结束回 KWS 待命）。
+  void _onWake(String keyword) async {
+    await SherpaKwsService.instance.stop();
+    if (mounted) setState(() => _kwsListening = false);
+    // 只用字幕提示，不 TTS 播报（避免 speaking 状态打断即将开始的聆听）。
+    ref.read(voiceProvider.notifier).showReply('我在，请说。');
+    await ref.read(voiceProvider.notifier).startListening();
+    _wakeListenTimer?.cancel();
+    _wakeListenTimer = Timer(const Duration(seconds: 8), () async {
+      if (!mounted) return;
+      await ref.read(voiceProvider.notifier).stopListening();
+      // 处理完指令后回到 KWS 待命（除非已退出唤醒模式）。
+      if (_wakeMode && !_kwsListening) {
+        await _startKwsListening();
+      }
+    });
+  }
+
+  /// 退出唤醒模式：停止 KWS 与聆听，回到待机。
+  Future<void> _exitWakeMode() async {
+    _wakeListenTimer?.cancel();
+    _wakeListenTimer = null;
+    await SherpaKwsService.instance.stop();
+    await ref.read(voiceProvider.notifier).cancelListening();
+    if (mounted) {
+      setState(() {
+        _wakeMode = false;
+        _kwsListening = false;
+      });
+    }
+  }
+
   bool _tryNavigate(String text) {
     if (text.contains('帮我录入') ||
         text.contains('录衣服') ||
@@ -1106,9 +1210,18 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
 
   // ==================== 播报 ====================
 
-  /// TTS 播报（受「推荐播报」开关控制）。
+  /// TTS 播报（受「推荐播报」开关控制）+ **始终显示回复字幕**。
+  ///
+  /// ⚠️ 视觉兜底（2026-09-29「点发送不发送」根因）：华为/鸿蒙系统 TTS
+  /// 无声时，若只靠播报反馈，用户会误以为「点发送没反应」。因此无论
+  /// TTS 开关与声音如何，都先 [showReply] 显示文字字幕；播报仅在开关
+  /// 开启时进行。
   void _speak(String text) {
     if (text.isEmpty) return;
+    // 记录 App 回复（对话历史：App 回复统一出口）。
+    unawaited(ConversationService.instance.recordAssistant(text));
+    // 始终显示回复字幕（视觉兜底，无声也能看到 App 的回复内容）。
+    ref.read(voiceProvider.notifier).showReply(text);
     // 开关异步读取后决定是否播报；为体验默认播报。
     Future<void>(() async {
       final bool enabled = await VoicePrefs.ttsReplyEnabled();
@@ -1172,6 +1285,9 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
                 Expanded(
                   child: _buildMainArea(theme, reco, voice),
                 ),
+                // 回复字幕条：App 每次回复的文字（TTS 无声时的视觉兜底，
+                // 2026-09-29「点发送不发送」修复）。有回复才占位显示。
+                _buildReplySubtitle(theme, voice),
                 // 底部：可折叠文本输入 + 极简语音输入（仅麦克风，约 15%）。
                 SizedBox(
                   height: _textExpanded ? voiceH + 64 : voiceH,
@@ -1524,6 +1640,19 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
             ),
           ),
           AppIconButton(
+            tooltip: _wakeMode ? '关闭语音唤醒' : '开启语音唤醒',
+            icon: _kwsListening
+                ? Icons.hearing
+                : (_wakeMode
+                    ? Icons.hearing_disabled
+                    : Icons.record_voice_over_outlined),
+            color: _wakeMode
+                ? theme.colorScheme.primary
+                : theme.colorScheme.onSurfaceVariant,
+            logName: _wakeMode ? '关闭语音唤醒' : '开启语音唤醒',
+            onPressed: _toggleWakeMode,
+          ),
+          AppIconButton(
             tooltip: '设置（也可说“打开设置”）',
             icon: Icons.settings_outlined,
             logName: '打开设置',
@@ -1689,6 +1818,49 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
           ),
         );
       },
+    );
+  }
+
+  /// 回复字幕条：展示 App 最近一次回复的文字（视觉兜底）。
+  ///
+  /// 华为/鸿蒙 TTS 无声时，此条让用户始终能看到 App 的回复内容，
+  /// 消除「点发送没反应」的错觉。无回复时收起（不占空间）。
+  Widget _buildReplySubtitle(ThemeData theme, VoiceState voice) {
+    if (voice.lastReply.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Material(
+        color: theme.colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Icon(
+                Icons.chat_bubble_outline,
+                size: 16,
+                color: theme.colorScheme.primary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 200),
+                  child: Text(
+                    voice.lastReply,
+                    key: ValueKey<int>(voice.replySeq),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

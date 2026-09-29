@@ -632,6 +632,8 @@ class _ModelCardState extends ConsumerState<_ModelCard> {
         return Icons.record_voice_over;
       case ModelType.diffusion:
         return Icons.blur_on;
+      case ModelType.kws:
+        return Icons.hearing;
     }
   }
 

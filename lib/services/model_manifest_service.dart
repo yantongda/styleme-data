@@ -292,6 +292,7 @@ class ModelGroupUtils {
         return ModelGroup.auxiliary;
       case ModelType.asr:
       case ModelType.tts:
+      case ModelType.kws:
         return ModelGroup.voice;
     }
   }

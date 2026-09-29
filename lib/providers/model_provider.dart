@@ -14,6 +14,7 @@ import '../models/model_version.dart';
 import '../services/model_download_service.dart';
 import '../services/model_manifest_service.dart';
 import '../services/sherpa_asr_service.dart';
+import '../services/sherpa_kws_service.dart';
 import '../services/sherpa_tts_service.dart';
 import '../services/wifi_only_queue.dart';
 
@@ -290,6 +291,22 @@ class ModelProvider extends ChangeNotifier {
         return await File(p.join(dir, 'tokens.txt')).exists() ||
             await File(p.join(dir, 'model.onnx')).exists() ||
             await File(p.join(dir, 'vits.onnx')).exists();
+      case ModelType.kws:
+        // KWS 模型 onnx 带 epoch 前缀 + 可能嵌套顶层目录，递归找关键文件。
+        try {
+          final Directory d = Directory(dir);
+          if (!await d.exists()) return false;
+          await for (final FileSystemEntity e in d.list(recursive: true)) {
+            if (e is File) {
+              final String b = p.basename(e.path).toLowerCase();
+              if (b == 'tokens.txt' ||
+                  p.extension(e.path).toLowerCase() == '.onnx') {
+                return true;
+              }
+            }
+          }
+        } catch (_) {}
+        return false;
       default:
         return false;
     }
@@ -302,6 +319,8 @@ class ModelProvider extends ChangeNotifier {
         return SherpaAsrService.instance.loadModel(dir);
       case ModelType.tts:
         return SherpaTtsService.instance.loadModel(dir);
+      case ModelType.kws:
+        return SherpaKwsService.instance.loadModel(dir);
       default:
         return false;
     }
@@ -314,6 +333,8 @@ class ModelProvider extends ChangeNotifier {
         SherpaAsrService.instance.unload();
       case ModelType.tts:
         SherpaTtsService.instance.unload();
+      case ModelType.kws:
+        SherpaKwsService.instance.unload();
       default:
         break;
     }
