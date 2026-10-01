@@ -1172,6 +1172,9 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
       _speak('衣橱还空着，先看看本周流行趋势吧；想录入衣服，对我说「帮我录入衣服」。');
       return;
     }
+    // 即时反馈：让用户明确「指令已收到、正在搭配」，而非点了发送像没反应。
+    // （推荐可能因 LLM 加载/推理耗时较长，此处先给确认字幕。）
+    _speak('好的，正在为你搭配…');
     final RecommendationNotifier n = ref.read(recommendationProvider.notifier);
     // 模型未加载：语音友好提示（内部懒加载，进度条由面板展示）。
     await n.recommend(
@@ -1352,6 +1355,9 @@ class _VoiceHomeScreenState extends ConsumerState<VoiceHomeScreen> {
           Expanded(
             child: TextField(
               controller: _textController,
+              // 展开即聚焦：真机上手点「打字输入」后若未聚焦，用户直接打字会
+              // 落到别处，_textController 始终为空 → 发送空文本（「发不出去」）。
+              autofocus: true,
               textInputAction: TextInputAction.send,
               onSubmitted: (_) => _submitTextInput(),
               decoration: InputDecoration(

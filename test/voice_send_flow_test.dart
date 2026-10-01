@@ -68,6 +68,9 @@ void main() {
     final TextField field = tester.widget<TextField>(textField);
     expect(field.controller!.text, isEmpty,
         reason: '点发送后输入框应清空，说明 submitText 被调用');
+    // ② 应有可见反馈：衣橱空时 App 回复字幕应显示（而非「点了没反应」）。
+    expect(find.textContaining('衣橱还空着'), findsOneWidget,
+        reason: '发送「今天穿什么」后应显示「衣橱还空着」的字幕反馈');
     expect(tester.takeException(), isNull);
   });
 

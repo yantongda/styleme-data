@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:uuid/uuid.dart';
@@ -118,10 +119,16 @@ class RecommendationEngine {
     // 3) 构建四段结构化 Prompt（档案 / 天气 / 场合 / 衣橱）。
     final String prompt = buildPrompt(request, candidates);
     // 4) LLM 推理（isolate 内 llama.cpp；异常自动降级规则引擎）。
+    // ⚠️ 超时兜底：模型文件损坏 / isolate 死锁会让推理永久挂起，用户卡在
+    // 「正在为你搭配…」无结果（2026-10-01 真机「文字输入后无法发出」根因之一）。
+    // 超时即降级规则引擎，保证推荐永远有结果。
     List<Outfit> outfits = <Outfit>[];
     try {
-      final String raw =
-          await ModelManager.instance.runInference<String>(ModelType.llm, prompt);
+      final String raw = await ModelManager.instance
+          .runInference<String>(ModelType.llm, prompt)
+          .timeout(const Duration(seconds: 15), onTimeout: () {
+        throw TimeoutException('LLM 推理超时（15s）');
+      });
       outfits = parseOutfits(raw, request.wardrobe);
     } catch (e) {
       // 推理 / 解析异常 → 下沉规则引擎（不中断 UI）。
