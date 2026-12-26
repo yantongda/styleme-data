@@ -85,7 +85,7 @@ Flutter 单体应用，**一套产品与一套代码架构**：手机 / 桌面 /
 
 | 端 | 状态 |
 |---|---|
-| Android | ✅ `flutter build apk --release` 成功；最新侧载包 `StyleMe-1.1.2-universal-r16.apk`，`verify_apk.py` PASS |
+| Android | ✅ `flutter build apk --release` 成功；最新侧载包 `StyleMe-1.1.2-universal-r18.apk`，`verify_apk.py` PASS |
 | Web | ✅ `flutter build web` 成功，Chrome 实测主链路通过；CI `build-web` 守护 |
 | Windows / macOS / Linux | 共享层与条件导入已就绪；本机缺 Visual Studio 工具链，未做桌面构建验证 |
 | iOS | 工程就绪，需 Apple 签名 |

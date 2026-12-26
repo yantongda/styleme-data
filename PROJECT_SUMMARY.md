@@ -70,7 +70,7 @@
 - ✅ P0–P4 已完成；单元测试与静态分析全绿。
 - ❌ **P5-1 真机验收未执行**（唯一硬阻塞，需用户设备）。
 - ⏳ P6：versionCode 已升至 `1.1.2+3`；商店截图待真机替换；本机无法访问 Play Console（B8），需用户手动上传。
-- ⚠️ 华为 Pura 70 Pro+（HarmonyOS 4.x）ROM 屏蔽 ADB（B9），真机验收改走 MTP 侧载 `build/apk_fixed/StyleMe-1.1.2-universal-r15.apk`。
+- ⚠️ 华为 Pura 70 Pro+（HarmonyOS 4.x）ROM 屏蔽 ADB（B9），真机验收改走 MTP 侧载 `build/apk_fixed/StyleMe-1.1.2-universal-r18.apk`。
 - ⚠️ 本地 `master` 领先 `origin/master` 16 个提交，尚未推送。
 
 详见 `docs/release_blockers.md`。

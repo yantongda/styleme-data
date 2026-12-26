@@ -10,7 +10,7 @@
 | # | Blocker | 状态 | 责任方 | 完成判据 |
 |---|---|---|---|---|
 | B1 | **真机验收未执行** | ⚠️ 受阻 | 用户 | `docs/device_acceptance_guide.md` §1–§6 全过。**adb 通道已确认不可用（见 B9）→ 改走 MTP 侧载** |
-| B2 | 测试门禁不绿（日期敏感用例「夏季不推荐羽绒服」） | ✅ 已解决 | Agent | 全量 **822 通过 / 5 跳过 / 0 失败 exit 0**（2026-12-25 实测） |
+| B2 | 测试门禁不绿（日期敏感用例「夏季不推荐羽绒服」） | ✅ 已解决 | Agent | 全量 **850 通过 / 5 跳过 / 0 失败 exit 0**（2026-12-26 实测） |
 | B3 | **商店截图仍为程序绘制设计稿** | ❌ 阻塞正式轨道 | 用户 + Agent | `tool/build_store_screenshots.py --check` exit 0 |
 | B4 | 付费语音包大陆不可下载（male-magnetic / lively-girl 仅 GitHub 直链） | ✅ 已解决 | Agent | 境内分片镜像已发布 + manifest 已回填 + 端到端 MD5 验证通过（见 §F） |
 | B5 | versionCode 未递增 | ✅ 已解决 | Agent | `pubspec.yaml` → **`1.1.2+3`**（2026-09-22）；AAB + 3 个 APK 分包已重建并全项校验 PASS（见 §H） |

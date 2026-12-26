@@ -3,7 +3,7 @@
 > 这份文档**持续更新**：每次沟通、每个决策、每处改动都会追加到这里。
 > 你可以随时翻回来看「我们到底聊了什么、改了什么、现在什么状态」。
 >
-> 最后更新：2026-12-25
+> 最后更新：2026-12-26
 
 ---
 
@@ -12,8 +12,8 @@
 | 维度 | 状态 |
 | :--- | :--- |
 | 版本 | 1.1.2（versionCode 3），DB v18 |
-| 最新包 | `build/apk_fixed/StyleMe-1.1.2-universal-r10.apk`（158.45MB） |
-| 测试 | 822 通过 / 5 跳过 / 0 失败（2026-12-25 实测） |
+| 最新包 | `build/apk_fixed/StyleMe-1.1.2-universal-r18.apk`（158.70MB） |
+| 测试 | 850 通过 / 5 跳过 / 0 失败（2026-12-26 实测） |
 | 设备 | 华为系（HarmonyOS，无 GMS） |
 | 主线 | 真机验收：修 bug + 补体验，向「可用」推进 |
 
@@ -97,7 +97,7 @@
    下载层还是解压/加载层（已修 OOM 后应好转）。
 4. **Play Console 上传**（B8）—— 本机无代理，需你手动上传（此前已确认）。
 5. **鸿蒙 HAP** —— 需 DevEco Studio 5.0+ 与 SDK API 12，本机无，需你本地或 CI。
-6. **B1 真机验收**（B9）—— ADB 被 ROM 屏蔽，MTP 侧载 `StyleMe-1.1.2-universal-r10.apk` 后按
+6. **B1 真机验收**（B9）—— ADB 被 ROM 屏蔽，MTP 侧载最新 `StyleMe-1.1.2-universal-r18.apk` 后按
    `docs/device_acceptance_guide.md` §1–§6 执行。
 
 ---
