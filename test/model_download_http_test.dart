@@ -19,7 +19,17 @@ import 'package:styleme/services/model_manifest_service.dart';
 /// 5. 取消（非暂停）→ 分片被清理。
 ///
 /// 说明：flutter_test 默认把 HttpClient 换成「拒绝一切请求」的假实现，
-/// 因此这里必须显式 `HttpOverrides.global = null` 才能用真实网络栈。
+/// 因此这里用 [_DirectHttpOverrides] 打开真实网络栈，并强制直连回环地址
+/// （避免 CI runner 的 HTTP_PROXY 劫持 127.0.0.1 导致测试超时）。
+class _DirectHttpOverrides extends HttpOverrides {
+  @override
+  HttpClient createHttpClient(SecurityContext? context) {
+    final HttpClient client = super.createHttpClient(context);
+    client.findProxy = (Uri uri) => 'DIRECT';
+    return client;
+  }
+}
+
 void main() {
   late HttpServer server;
   late String base;
@@ -34,7 +44,7 @@ void main() {
   final Map<String, int> hits = <String, int>{};
 
   setUpAll(() async {
-    HttpOverrides.global = null; // 允许真实 socket（flutter_test 默认禁用）
+    HttpOverrides.global = _DirectHttpOverrides();
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     base = 'http://127.0.0.1:${server.port}';
 
