@@ -1,7 +1,7 @@
 # StyleMe 项目总结
 
 > 端侧 AI 穿搭助手 · Flutter 3.47 / Dart 3.13 · **更新于 2026-12-26**
-> 当前版本：**v1.1.2+3** ｜ 测试基线：**847 通过 / 5 跳过 / 0 失败**
+> 当前版本：**v1.1.2+3** ｜ 测试基线：**850 通过 / 5 跳过 / 0 失败**
 
 ## 权威文档索引
 
@@ -76,7 +76,7 @@
 
 ## 六、质量指标（2026-12-26 实测）
 
-- **测试**：847 通过 / 5 跳过 / 0 失败（`flutter test --no-pub`，2026-12-26 实测）。
+- **测试**：850 通过 / 5 跳过 / 0 失败（`flutter test --no-pub`，2026-12-26 实测，含大字体 1.3x/1.5x/2.0x 布局回归）。
 - **静态检查**：`flutter analyze` 0 error（21 条 info/warning，与 CI 门禁基线一致）。
 - **红线**：`offline_red_line_test.dart` 6/6。
 - **CI 门禁**：`.github/workflows/quality-gate.yml`（analyze / red-line / test / build-apk）。

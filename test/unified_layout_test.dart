@@ -1,5 +1,6 @@
 // 多尺寸布局回归：卡片、候选面板、明细页均不得溢出或越界。
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:styleme/core/unified/controller.dart';
@@ -54,4 +55,36 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('0 件'), findsWidgets);
   });
+
+  for (final scale in [1.3, 1.5, 2.0]) {
+    testWidgets('系统大字体 ${scale}x 下 360x640 无溢出', (tester) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      final controller = UnifiedOutfitController();
+      await tester.pumpWidget(MediaQuery(
+        data: MediaQueryData(
+          size: const Size(360, 640),
+          textScaler: TextScaler.linear(scale),
+        ),
+        child: MaterialApp(
+          home: Scaffold(body: ContourStage(controller: controller)),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.renderObject<RenderParagraph>(find.text('今天穿这套')).textScaler.scale(14),
+        14 * scale,
+        reason: '大字体缩放未生效',
+      );
+      expect(find.text('今天穿这套'), findsOneWidget);
+      expect(find.text('换一套'), findsOneWidget);
+      expect(find.text('就穿这套'), findsOneWidget);
+      await tester.tap(find.text('就穿这套'));
+      await tester.pumpAndSettle();
+      expect(find.text('这一身明细'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }
