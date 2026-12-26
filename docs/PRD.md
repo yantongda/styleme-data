@@ -71,7 +71,7 @@ AI 是参谋与备忘，不是管家；不催、不评判、不越权拍板。
 | 指标 | 阈值 | 当前实测 |
 |---|---|---|
 | 全量测试 | 全绿 | **850 通过 / 5 跳过 / 0 失败** |
-| 静态分析 | 0 error | 21 issues 全为 info/warning，与 CI 基线一致 |
+| 静态分析 | 0 error | 0 issues，与 CI 基线一致 |
 | 离线红线 | `offline_red_line_test.dart` 全绿 | **6/6 通过** |
 | Web 构建 | 可编译且主链路可用 | `flutter build web` 成功；Chrome 实测聊天改一格与明细页通过 |
 | 真机验收 | `docs/device_acceptance_v2.md` §1–§9 | ⏳ 待装 r18 清数据执行（B1 唯一硬阻塞） |

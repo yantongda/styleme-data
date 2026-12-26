@@ -134,8 +134,8 @@ void main() {
 
   group('平台检测', () {
     test('iOS 直接判定（不读 build.prop）', () {
-      final PlatformProfile p = PlatformProfileDetector(
-        probe: const FakePlatformProbe(),
+      final PlatformProfile p = const PlatformProfileDetector(
+        probe: FakePlatformProbe(),
       ).detect(target: TargetPlatform.iOS);
       expect(p.os, AppPlatform.ios);
       expect(p.isIOS, isTrue);
@@ -145,8 +145,8 @@ void main() {
     });
 
     test('鸿蒙：命中 HarmonyOS 特征串 → 无 GMS、无系统识别、无 SAF', () {
-      final PlatformProfile p = PlatformProfileDetector(
-        probe: FakePlatformProbe(files: <String, String>{
+      final PlatformProfile p = const PlatformProfileDetector(
+        probe: FakePlatformProbe(files: {
           '/system/build.prop': _harmonyProp,
         }),
       ).detect(target: TargetPlatform.android);
@@ -164,8 +164,8 @@ void main() {
     });
 
     test('华为系 EMUI（无鸿蒙串）→ 判定 Android，中置信度', () {
-      final PlatformProfile p = PlatformProfileDetector(
-        probe: FakePlatformProbe(files: <String, String>{
+      final PlatformProfile p = const PlatformProfileDetector(
+        probe: FakePlatformProbe(files: {
           '/system/build.prop': _emuiProp,
         }),
       ).detect(target: TargetPlatform.android);
@@ -185,8 +185,8 @@ void main() {
     });
 
     test('标准 Android（小米 + GMS）→ SAF 与公共目录扫描可用', () {
-      final PlatformProfile p = PlatformProfileDetector(
-        probe: FakePlatformProbe(files: <String, String>{
+      final PlatformProfile p = const PlatformProfileDetector(
+        probe: FakePlatformProbe(files: {
           '/system/build.prop': _xiaomiProp,
         }),
       ).detect(target: TargetPlatform.android);
@@ -199,10 +199,10 @@ void main() {
     });
 
     test('GMS 目录命中也判定为有 GMS', () {
-      final PlatformProfile p = PlatformProfileDetector(
+      final PlatformProfile p = const PlatformProfileDetector(
         probe: FakePlatformProbe(
-          files: <String, String>{'/system/build.prop': _xiaomiProp},
-          dirs: <String>{'/system/priv-app/GmsCore'},
+          files: {'/system/build.prop': _xiaomiProp},
+          dirs: {'/system/priv-app/GmsCore'},
         ),
       ).detect(target: TargetPlatform.android);
       expect(p.hasGms, isTrue);

@@ -78,7 +78,7 @@
 ## 六、质量指标（2026-12-26 实测）
 
 - **测试**：850 通过 / 5 跳过 / 0 失败（`flutter test --no-pub`，2026-12-26 实测，含大字体 1.3x/1.5x/2.0x 布局回归）。
-- **静态检查**：`flutter analyze` 0 error（21 条 info/warning，与 CI 门禁基线一致）。
+- **静态检查**：`flutter analyze` 0 error（0 issues，与 CI 门禁基线一致）。
 - **红线**：`offline_red_line_test.dart` 6/6。
 - **CI 门禁**：`.github/workflows/quality-gate.yml`（analyze / red-line / test / build-apk / build-web）已在 GitHub 镜像 `yantongda/styleme` 自动触发；国内主仓 `origin` 仍为 Gitee（Gitee 不执行 GitHub Actions，需另开 Gitee Go）。
 - **最新侧载包**：`build/apk_fixed/StyleMe-1.1.2-universal-r18.apk`（158.70 MB，`verify_apk.py` PASS）。

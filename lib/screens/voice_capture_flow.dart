@@ -283,7 +283,7 @@ class _VoiceCaptureFlowScreenState
   Future<void> _verifyVoiceprint(BuildContext context) async {
     final VoiceprintVerifyResult result =
         await ref.read(voiceProvider.notifier).verifySession();
-    if (!mounted) return;
+    if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(result.reason),

@@ -83,7 +83,7 @@ void main() {
     test('特征维度不足返回 null（容错）', () {
       expect(
         LoraTrainingService.sampleToChatJsonl(
-          PersonalizationSample(features: <double>[1, 0, 0], label: 1),
+          const PersonalizationSample(features: <double>[1, 0, 0], label: 1),
         ),
         isNull,
       );

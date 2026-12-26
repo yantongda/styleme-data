@@ -135,7 +135,7 @@ class VoiceprintService {
     final String enrolled = _norm(_cachedText!);
     final String s = _norm(spoken);
     if (s == enrolled) {
-      return VoiceprintVerifyResult(
+      return const VoiceprintVerifyResult(
         accepted: true,
         score: 1.0,
         reason: '声纹验证通过',

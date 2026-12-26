@@ -78,7 +78,6 @@ void main() {
     await pumpHome(tester);
     await expandTextInput(tester);
 
-    final Finder textField = find.byType(TextField);
     await tester.tap(find.byIcon(Icons.send));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
@@ -89,8 +88,7 @@ void main() {
     await pumpHome(tester);
     await expandTextInput(tester);
 
-    final Finder textField = find.byType(TextField);
-    await tester.enterText(textField, '今天穿什么');
+    await tester.enterText(find.byType(TextField), '今天穿什么');
     await tester.pump();
     await tester.tap(find.byIcon(Icons.send));
     await tester.pumpAndSettle();

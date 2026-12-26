@@ -31,7 +31,7 @@ void main() {
     });
 
     test('布局分区比例合计 100%', () {
-      final double total = StyleScale.kStatusBarRatio +
+      const double total = StyleScale.kStatusBarRatio +
           StyleScale.kEffectImageRatio +
           StyleScale.kSummaryRatio +
           StyleScale.kVoiceAreaRatio +
@@ -119,9 +119,9 @@ void main() {
         profile: buildProfile(),
         wardrobeCounts: const <String, int>{'top': 10, 'shoes': 4},
         outfit: StyleOutfit.fromOutfit(
-          Outfit(
+          const Outfit(
             id: 'o1',
-            items: const <OutfitItem>[
+            items: <OutfitItem>[
               OutfitItem(itemId: 'item_001'),
               OutfitItem(itemId: 'item_012'),
             ],

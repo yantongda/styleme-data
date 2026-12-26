@@ -5,7 +5,7 @@
 # 且 OHOS workflow 因 SDK 缺失仅手动触发，导致「提交即验证」这一环是空的。
 # 本工作流把三项**确定性**检查放到每次 push / PR：
 #
-#   1) analyze   —— 静态分析，0 error 才算通过（当前基线 21 issues 全为 info/warning）
+#   1) analyze   —— 静态分析，0 error 才算通过（当前基线 0 issues）
 #   2) red-line  —— 离线红线专项。这是项目的隐私红线，必须独立 gate：
 #                   一旦有人引入网络调用，job 立刻变红，而不是等到发版。
 #   3) test      —— 全量单元测试（基线 850 通过 / 5 跳过 / 0 失败）

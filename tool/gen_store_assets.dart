@@ -136,7 +136,7 @@ void buildIcon() {
   Directory('store_assets').createSync(recursive: true);
   File('store_assets/icon_512.png')
       .writeAsBytesSync(im.encodePng(small));
-  print('icon_512.png done');
+  stdout.writeln('icon_512.png done');
 }
 
 // ---------- 2) 功能宣传图 1024x500 ----------
@@ -210,7 +210,7 @@ void buildFeature() {
   Directory('store_assets').createSync(recursive: true);
   File('store_assets/feature_graphic.png')
       .writeAsBytesSync(im.encodePng(small));
-  print('feature_graphic.png done');
+  stdout.writeln('feature_graphic.png done');
 }
 
 void main() {

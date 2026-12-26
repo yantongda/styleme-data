@@ -43,7 +43,7 @@ void main() {
   });
 
   group('scoreEntry / reasonFor', () {
-    final MakeupIdeaEntry coolLip = const MakeupIdeaEntry(
+    const MakeupIdeaEntry coolLip = MakeupIdeaEntry(
       kind: MakeupKind.lip,
       key: 't',
       label: '蓝调玫瑰红',

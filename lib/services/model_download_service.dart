@@ -307,11 +307,11 @@ class ModelDownloadService {
         return false;
       }
       final bool append = response.statusCode == 206;
-      final int? contentLength = response.contentLength;
+      final int contentLength = response.contentLength;
       // 200：total = 文件总大小；206：total = 已传 + 剩余。
       // Content-Length 缺失时退化为调用方声明的 expectedTotal（分片大小）。
-      int total = (append ? start : 0) + (contentLength ?? 0);
-      if (contentLength == null && expectedTotal > 0) total = expectedTotal;
+      int total = (append ? start : 0) + contentLength;
+      if (contentLength == 0 && expectedTotal > 0) total = expectedTotal;
 
       final FileMode mode = append ? FileMode.append : FileMode.write;
       final IOSink sink = File(destPath).openWrite(mode: mode);
@@ -575,7 +575,7 @@ class ModelDownloadService {
     for (final String f in partFiles) {
       await _safeDelete(f);
     }
-    debugPrint('[DL] parts merged -> $destPath (${completed} bytes)');
+    debugPrint('[DL] parts merged -> $destPath ($completed bytes)');
     return ModelDownloadOutcome(success: true, path: destPath);
   }
 
