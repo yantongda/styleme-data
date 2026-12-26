@@ -101,26 +101,20 @@ class UnifiedTodayScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // 首帧即陈列：平台引导（能力探测 / 真实衣橱计数 / 恢复对话）在后台完成，
+    // 结果通过 controller 通知刷新，绝不用加载圈挡住首屏。
     final bootstrap = ref.watch(unifiedBootstrapProvider);
     final controller = ref.watch(unifiedControllerProvider);
     final compact = MediaQuery.sizeOf(context).width < 600;
+    bootstrap.whenOrNull(error: (_, __) => null);
 
     return Scaffold(
       body: SafeArea(
-        child: bootstrap.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (_, __) => ContourStage(
-            controller: controller,
-            compact: compact,
-            onCapture: () => captureAndRefresh(context, ref),
-            onMore: () => context.go('/voice-home'),
-          ),
-          data: (_) => ContourStage(
-            controller: controller,
-            compact: compact,
-            onCapture: () => captureAndRefresh(context, ref),
-            onMore: () => context.go('/voice-home'),
-          ),
+        child: ContourStage(
+          controller: controller,
+          compact: compact,
+          onCapture: () => captureAndRefresh(context, ref),
+          onMore: () => context.go('/voice-home'),
         ),
       ),
     );
@@ -135,14 +129,11 @@ class UnifiedMirrorTodayScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bootstrap = ref.watch(unifiedBootstrapProvider);
+    bootstrap.whenOrNull(error: (_, __) => null);
     final controller = ref.watch(unifiedControllerProvider);
     return Scaffold(
       body: SafeArea(
-        child: bootstrap.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (_, __) => _mirrorStage(context, ref, controller),
-          data: (_) => _mirrorStage(context, ref, controller),
-        ),
+        child: _mirrorStage(context, ref, controller),
       ),
     );
   }

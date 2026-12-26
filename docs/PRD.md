@@ -74,8 +74,8 @@ AI 是参谋与备忘，不是管家；不催、不评判、不越权拍板。
 | 静态分析 | 0 error | 21 issues 全为 info/warning，与 CI 基线一致 |
 | 离线红线 | `offline_red_line_test.dart` 全绿 | **6/6 通过** |
 | Web 构建 | 可编译且主链路可用 | `flutter build web` 成功；Chrome 实测聊天改一格与明细页通过 |
-| 真机验收 | `docs/device_acceptance_v2.md` §1–§9 | ⏳ 待装 r17 清数据执行（B1 唯一硬阻塞） |
-| 最新侧载包 | `tool/verify_apk.py` PASS | `StyleMe-1.1.2-universal-r17.apk`（158.70 MB） |
+| 真机验收 | `docs/device_acceptance_v2.md` §1–§9 | ⏳ 待装 r18 清数据执行（B1 唯一硬阻塞） |
+| 最新侧载包 | `tool/verify_apk.py` PASS | `StyleMe-1.1.2-universal-r18.apk`（158.70 MB） |
 
 ## 七、变更记录
 

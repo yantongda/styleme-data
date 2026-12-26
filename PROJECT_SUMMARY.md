@@ -80,7 +80,7 @@
 - **静态检查**：`flutter analyze` 0 error（21 条 info/warning，与 CI 门禁基线一致）。
 - **红线**：`offline_red_line_test.dart` 6/6。
 - **CI 门禁**：`.github/workflows/quality-gate.yml`（analyze / red-line / test / build-apk）。
-- **最新侧载包**：`build/apk_fixed/StyleMe-1.1.2-universal-r17.apk`（158.70 MB，`verify_apk.py` PASS）。
+- **最新侧载包**：`build/apk_fixed/StyleMe-1.1.2-universal-r18.apk`（158.70 MB，`verify_apk.py` PASS）。
 - **Web 构建**：`flutter build web --no-pub` 成功；穷尽拓扑 190 节点 / 484 边。
 
 ## 七、改动记录
