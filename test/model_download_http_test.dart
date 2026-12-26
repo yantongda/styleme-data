@@ -1,3 +1,6 @@
+@Tags(['loopback-http'])
+library;
+
 import 'dart:async';
 import 'dart:io';
 
