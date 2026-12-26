@@ -1,20 +1,20 @@
 # ============================================================================
-# StyleMe — 质量门禁（Android 构建 + 离线红线 + 全量测试）
+# StyleMe — 质量门禁（静态分析 + 离线红线 + 全量测试 + Web 构建）
 # ----------------------------------------------------------------------------
 # 为什么需要它：本地回归依赖人工执行（`tool/run_flutter_tests.py`），
 # 且 OHOS workflow 因 SDK 缺失仅手动触发，导致「提交即验证」这一环是空的。
-# 本工作流把三项**确定性**检查放到每次 push / PR：
+# 本工作流把四项**确定性**检查放到每次 push / PR：
 #
 #   1) analyze   —— 静态分析，0 error 才算通过（当前基线 0 issues）
 #   2) red-line  —— 离线红线专项。这是项目的隐私红线，必须独立 gate：
 #                   一旦有人引入网络调用，job 立刻变红，而不是等到发版。
 #   3) test      —— 全量单元测试（基线 850 通过 / 5 跳过 / 0 失败）
 #
-#   4) apk       —— debug APK 构建，验证「代码真的能编译进产物」。
-#                   用 debug 而非 release：release 需要 upload-key.jks 与
-#                   密码（不在 CI，且绝不能进仓库），debug 足以证明构建链路完好。
-#                   真实 release 出包仍在本机执行（见 docs/build_release_guide.md）。
-#   5) web       —— Web 构建，守住「一套代码三端同构」不被原生依赖破坏。
+#   4) web       —— Web 构建，守住「一套代码三端同构」不被原生依赖破坏。
+#
+# Android APK 构建含 llama.cpp / sherpa-onnx / sqlcipher 原生库，GitHub 免费
+# runner 会在约 10 分钟无日志终止；出包与校验改由本机 tool/build_aab.py
+# --universal + tool/verify_apk.py 把关（见 docs/build_release_guide.md）。
 #
 # 隐私说明：CI 只编译与跑测试，不接触任何用户数据；应用本身仍为零网络，
 # 红线不因 CI 而改变。
@@ -122,46 +122,6 @@ jobs:
   # --------------------------------------------------------------------------
   # 构建验证（证明代码能产出真实产物）
   # --------------------------------------------------------------------------
-  build-apk:
-    name: Build debug APK
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    needs: [analyze]
-    env:
-      # 免费 runner 内存有限：限制 Gradle JVM 与并行构建数，避免原生库编译时被 OOM 杀掉。
-      GRADLE_OPTS: '-Dorg.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=768m -Dorg.gradle.workers.max=2'
-      CMAKE_BUILD_PARALLEL_LEVEL: '2'
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'   # Android Gradle Plugin 要求 JDK 17
-
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
-
-      - name: Pub get
-        run: flutter pub get
-
-      # debug 构建不需要签名密钥；单包构建降低免费 runner 的内存与时间压力。
-      - name: Build APK (debug)
-        run: flutter build apk --debug --no-pub
-
-      - name: Upload APKs
-        uses: actions/upload-artifact@v4
-        with:
-          name: styleme-debug-apk
-          path: build/app/outputs/flutter-apk/*.apk
-          retention-days: 7
-          if-no-files-found: error
-
   build-web:
     name: Build Web
     runs-on: ubuntu-latest
