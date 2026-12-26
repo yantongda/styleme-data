@@ -41,7 +41,6 @@ env:
   FLUTTER_VERSION: '3.47.0'
   # GitHub runner 可能设置 HTTP_PROXY；回环地址必须直连，否则「真 HTTP」下载测试超时。
   NO_PROXY: '127.0.0.1,localhost'
-  no_proxy: '127.0.0.1,localhost'
 
 jobs:
   # --------------------------------------------------------------------------
