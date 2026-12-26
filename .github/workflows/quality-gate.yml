@@ -39,6 +39,9 @@ concurrency:
 
 env:
   FLUTTER_VERSION: '3.47.0'
+  # GitHub runner 可能设置 HTTP_PROXY；回环地址必须直连，否则「真 HTTP」下载测试超时。
+  NO_PROXY: '127.0.0.1,localhost'
+  no_proxy: '127.0.0.1,localhost'
 
 jobs:
   # --------------------------------------------------------------------------
@@ -142,9 +145,9 @@ jobs:
       - name: Pub get
         run: flutter pub get
 
-      # debug 构建不需要签名密钥；分 ABI 以缩短时间并减小体积。
-      - name: Build APK (debug, split-per-abi)
-        run: flutter build apk --debug --split-per-abi --no-pub
+      # debug 构建不需要签名密钥；单包构建降低免费 runner 的内存与时间压力。
+      - name: Build APK (debug)
+        run: flutter build apk --debug --no-pub
 
       - name: Upload APKs
         uses: actions/upload-artifact@v4
