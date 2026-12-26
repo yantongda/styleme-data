@@ -6,7 +6,7 @@ import 'package:path/path.dart' as p;
 import '../core/constants.dart';
 import '../core/device_utils.dart';
 import '../core/local_llm.dart';
-import '../core/llm_isolate.dart';
+import '../core/llm_isolate.dart' if (dart.library.html) '../core/llm_isolate_web.dart';
 import 'lora_training_service.dart';
 import '../core/model_paths.dart';
 import '../core/model_type.dart';

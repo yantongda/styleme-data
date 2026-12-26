@@ -1,7 +1,7 @@
 # StyleMe 项目总结
 
-> 纯本地 AI 穿搭助手 · Flutter 3.47 / Dart 3.13 · **更新于 2026-09-22**
-> 当前版本：**v1.1.2+3** ｜ 测试基线：**796 通过 / 5 跳过 / 0 失败**
+> 端侧 AI 穿搭助手 · Flutter 3.47 / Dart 3.13 · **更新于 2026-12-26**
+> 当前版本：**v1.1.2+3** ｜ 测试基线：**841 通过 / 5 跳过 / 0 失败**
 
 ## 权威文档索引
 
@@ -18,12 +18,16 @@
 | 模型镜像与下载可靠性 | `docs/model_mirror.md` |
 | UI 极简体系 | `docs/ui_polish_summary.md` |
 | 按钮/交互统一体系 | `docs/button_interaction_fix.md` |
+| 网状关联拓扑（穷尽） | `docs/topology.md` / `topology_core.mmd` / `topology_full.mmd` |
+| 新主链路真机验收清单 | `docs/device_acceptance_v2.md` |
 
 ## 一、产品定位
 
-纯本地运行的 AI 穿搭助手 App（**Android / iOS / HarmonyOS NEXT**），
-**无后端服务器、无用户账号**，所有数据存储与 AI 推理均在手机端完成。
-目标用户为注重隐私的普通消费者。核心场景：录入衣橱 → AI 推荐搭配 → 试穿预览 → 语音交互 → 位置指引。
+面向 **50–00 年代居家带娃女性**的端侧 AI 穿搭参谋：
+**让她一眼看清自己已有多少衣服、还能怎么穿，由她自己点头**（AI 参谋，不替她做主）。
+主交互是端侧自然聊天（打字 + 语音输入 + 语音播报），输出是「中心人形轮廓 + 周边按身体锚点排布的授权单品图 + 右上角小数字（衣橱里有几件）+ 底部换一套/OK」；
+拍照建档自动识主色、大类轻确认，不填表。
+**一套产品与一套代码架构**：手机 / 桌面 / 网页共用同一 `ContourStage`，未来镜端只替换中心区域为真人实时镜像，其余全复用；推理后端按设备能力在 T0 端侧 LLM / T1 轻量 / T2 可选云端辅助 / T3 规则安全网之间无感升降级，核心在端侧。
 
 ## 二、技术栈（当前实际）
 
@@ -32,12 +36,13 @@
 | 框架 | Flutter 3.47.0 + Dart 3.13.0 |
 | 状态管理 | Riverpod 2.6.1 |
 | 路由 | go_router 13.2.5 |
-| 数据库 | sqflite + SQLCipher（**`kDatabaseVersion = 17`**） |
+| 数据库 | sqflite + SQLCipher（**`kDatabaseVersion = 18`**，含 `conversation_history` 迁移） |
 | 本地 LLM | 规则推理（`Isolate.run`）+ 预留 GGUF 通道 |
 | 视觉 | 纯 Dart 算法（颜色聚类 / 背景分割）+ 本地 ONNX 模型 |
 | 语音 | sherpa-onnx（ASR + TTS，全本地）；系统 TTS/ASR 兜底 |
 | 个性化 | 纯 Dart MLP（Isolate 训练，数据不出设备） |
 | UI | Material 3；自定义极简体系（`docs/ui_polish_summary.md`） |
+| 全端共享层 | `lib/core/unified/` + `lib/widgets/unified/`（条件导入隔离 IO/Web，无原生插件依赖） |
 
 ## 三、隐私红线（已落地）
 
@@ -59,20 +64,24 @@
 
 ## 五、当前阶段与卡点
 
-处于 **P5 质量关卡 → P6 上架发布** 交界：
+处于 **P5 质量关卡 → P6 上架发布** 交界（最后功能提交 `649b26d`，2026-10-01）：
 
-- ✅ P0–P4 已完成；单元格测试与静态分析全绿。
+- ✅ P0–P4 已完成；单元测试与静态分析全绿。
 - ❌ **P5-1 真机验收未执行**（唯一硬阻塞，需用户设备）。
-- ⏳ P6：versionCode 已升至 `1.1.2+3`；商店截图待真机替换。
+- ⏳ P6：versionCode 已升至 `1.1.2+3`；商店截图待真机替换；本机无法访问 Play Console（B8），需用户手动上传。
+- ⚠️ 华为 Pura 70 Pro+（HarmonyOS 4.x）ROM 屏蔽 ADB（B9），真机验收改走 MTP 侧载 `build/apk_fixed/StyleMe-1.1.2-universal-r15.apk`。
+- ⚠️ 本地 `master` 领先 `origin/master` 16 个提交，尚未推送。
 
 详见 `docs/release_blockers.md`。
 
-## 六、质量指标（2026-09-22）
+## 六、质量指标（2026-12-26 实测）
 
-- **测试**：796 通过 / 5 跳过 / 0 失败（`flutter test`）。
-- **静态检查**：`flutter analyze` 0 error。
+- **测试**：841 通过 / 5 跳过 / 0 失败（`flutter test --no-pub`，2026-12-26 实测）。
+- **静态检查**：`flutter analyze` 0 error（21 条 info/warning，与 CI 门禁基线一致）。
 - **红线**：`offline_red_line_test.dart` 6/6。
 - **CI 门禁**：`.github/workflows/quality-gate.yml`（analyze / red-line / test / build-apk）。
+- **最新侧载包**：`build/apk_fixed/StyleMe-1.1.2-universal-r15.apk`（158.70 MB，`verify_apk.py` PASS）。
+- **Web 构建**：`flutter build web --no-pub` 成功；穷尽拓扑 190 节点 / 484 边。
 
 ## 七、改动记录
 

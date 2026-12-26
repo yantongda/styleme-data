@@ -8,12 +8,13 @@
 #   1) analyze   —— 静态分析，0 error 才算通过（当前基线 21 issues 全为 info/warning）
 #   2) red-line  —— 离线红线专项。这是项目的隐私红线，必须独立 gate：
 #                   一旦有人引入网络调用，job 立刻变红，而不是等到发版。
-#   3) test      —— 全量单元测试（基线 796 通过 / 5 跳过 / 0 失败）
+#   3) test      —— 全量单元测试（基线 841 通过 / 5 跳过 / 0 失败）
 #
 #   4) apk       —— debug APK 构建，验证「代码真的能编译进产物」。
 #                   用 debug 而非 release：release 需要 upload-key.jks 与
 #                   密码（不在 CI，且绝不能进仓库），debug 足以证明构建链路完好。
 #                   真实 release 出包仍在本机执行（见 docs/build_release_guide.md）。
+#   5) web       —— Web 构建，守住「一套代码三端同构」不被原生依赖破坏。
 #
 # 隐私说明：CI 只编译与跑测试，不接触任何用户数据；应用本身仍为零网络，
 # 红线不因 CI 而改变。
@@ -110,7 +111,7 @@ jobs:
         run: flutter pub get
 
       # 排除需要真实设备/模拟器的集成测试；单元与 widget 测试全部执行。
-      # 基线：796 通过 / 5 跳过 / 0 失败。
+      # 基线：841 通过 / 5 跳过 / 0 失败。
       - name: Run tests
         run: flutter test --no-pub
 
@@ -152,3 +153,25 @@ jobs:
           path: build/app/outputs/flutter-apk/*.apk
           retention-days: 7
           if-no-files-found: error
+
+  build-web:
+    name: Build Web
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [analyze]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Pub get
+        run: flutter pub get
+
+      # 条件导入隔离 dart:ffi 与原生插件；此 job 防止 Web 端回归。
+      - name: Build Web
+        run: flutter build web --no-pub

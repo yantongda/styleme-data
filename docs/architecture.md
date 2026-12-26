@@ -1,129 +1,99 @@
 # StyleMe 架构文档
 
-> 版本：v1.0 | 编制：2026-09-21 | 对应代码：lib/ 156 文件 · test/ 77 文件
-> 状态：**回溯补建**（据实描述已落地架构，非设计意图）
-> 上游文档：`docs/PRD.md`
+> 版本：v2.0 ｜ 编制：2026-09-21 ｜ **重写：2026-12-26** ｜ 对应代码：190 个 `lib/**/*.dart`、DB v18
+> 上游文档：`docs/PRD.md` ｜ 穷尽依赖拓扑：`docs/topology.md`
 
 ---
 
 ## 一、架构总览
 
-Flutter 单体应用，feature-first 分层，Riverpod 单向数据流。**无后端、无网络服务层**。
+Flutter 单体应用，**一套产品与一套代码架构**：手机 / 桌面 / 网页共用同一棵 `ContourStage` 与同一套对话/陈列契约，未来镜端只替换中心区域为真人实时镜像；推理后端按设备能力在 T0–T3 之间无感升降级。
 
 ```
-┌─────────────────────────────────────────────┐
-│  UI 层   lib/screens/  lib/widgets/         │  页面与复用组件（全中文文案）
-│          lib/app.dart (主题/路由)            │
-├─────────────────────────────────────────────┤
-│  状态层  lib/providers/                     │  Riverpod Notifier / AsyncNotifier
-├─────────────────────────────────────────────┤
-│  业务层  lib/services/                      │  各领域服务（唯一业务入口）
-├─────────────────────────────────────────────┤
-│  核心层  lib/core/                          │  模型定义、设备能力、常量
-├─────────────────────────────────────────────┤
-│  数据层  lib/database/  database_helper     │  sqflite + SQLCipher（v17）
-│          lib/utils/                         │  日志、错误反馈、格式化
-└─────────────────────────────────────────────┘
-        全部数据落 getApplicationDocumentsDirectory() 沙盒
+┌────────────────────────────────────────────────────────────┐
+│ 共享 UI  lib/widgets/unified/  ContourStage + SlotCard      │  仅依赖 Flutter，无 dart:io/原生插件
+│          lib/screens/unified_today_screen.dart              │
+├────────────────────────────────────────────────────────────┤
+│ 共享契约 lib/core/unified/                                  │
+│   slot.dart (OutfitSlot/OutfitPatch/SlotAnchor)             │
+│   inference.dart + backends*.dart (T0–T3 + 降级)            │
+│   controller.dart (UnifiedOutfitController)                 │
+│   platform*.dart / intake.dart / voice_*.dart               │
+├────────────────────────────────────────────────────────────┤
+│ 状态层   lib/providers/  Riverpod（含 unified_provider）    │
+├────────────────────────────────────────────────────────────┤
+│ 业务层   lib/services/  54 个领域服务（推荐/语音/下载等）    │
+│ 核心层   lib/core/      37 个核心模块（DB/模型/个性化等）    │
+├────────────────────────────────────────────────────────────┤
+│ 数据层   lib/core/database_helper.dart                      │  sqflite + SQLCipher（v18，21 张表）
+│          Web: localStorage（结构化元数据，不存图片字节）     │
+└────────────────────────────────────────────────────────────┘
 ```
 
-## 二、目录结构与职责
+## 二、平台抽象（条件导入）
 
-| 路径 | 职责 | 约束 |
+`dart.library.html` 决定编译期分支，保证 Web 构建不引入 `dart:ffi` 与原生插件：
+
+| 契约 | IO（手机 / 桌面 / 镜端） | Web |
 |---|---|---|
-| `lib/app.dart` | Material 3 主题（seed 紫 `0xFF6D5BD0`）、go_router 路由表、全局 48dp 热区兜底 | 唯一主题定义处；UI 体系权威见 `docs/ui_polish_summary.md` |
-| `lib/screens/` | 页面级 widget | 不得直接引用 `lib/database/`；业务一律经 `lib/services/` |
-| `lib/widgets/` | 复用组件 | **新按钮一律用 `lib/widgets/app_button.dart`** |
-| `lib/providers/` | Riverpod provider | 不写业务逻辑，只做状态装配 |
-| `lib/services/` | 领域服务（见 §四） | 出网逻辑只允许出现在白名单文件 |
-| `lib/core/` | `model_type.dart`（ModelType 7 值）、`device_utils.dart`、衣物模型 | 无副作用纯定义 |
-| `lib/utils/` | `app_log.dart`（禁 `print`）、`error_feedback.dart` | 全库日志统一走 `AppLog` |
-| `lib/database/` | `database_helper.dart` | **DB 操作统一在此封装** |
+| `UnifiedPlatformPort` | `platform_io.dart`：`local_preferences` JSON 持久化、`wardrobe_items` 件数统计、`image_picker` 建档 | `platform_web.dart`：localStorage 持久化、建档元数据计数 |
+| `InferenceBackend` | `backends_io.dart`：桥接 `ModelManager.runInference` + JSON `reply/OutfitPatch/undo` | `backends_web.dart`：规则安全网 |
+| `VoiceInputPort` | `voice_input_io.dart`：`OfflineAsrService` / sherpa-onnx | 桩 → 打字输入 |
+| `VoiceOutputPort` | `voice_output_io.dart`：`VoiceService.speak` 离线 TTS | 桩 → 纯文字 |
+| `CenterStage` | `mirror_center_stage_io.dart`：`ExternalCameraService.previewFrames` 实时帧 | 空组件 → 回退轮廓 |
+| `LlmIsolateClient` | `llm_isolate.dart`（llama.cpp FFI） | `llm_isolate_web.dart` 桩 |
 
-## 三、依赖规则（强制）
+新增平台相关代码时**必须**同时维护两端实现，CI `build-web` job 会拦截破坏。
 
-1. **UI → Services → Database**，禁止跨层反向或跳跃。UI 不得 import `database_helper.dart`。
-2. **业务层只调 `ModelManager`**，不得直接触碰模型文件路径；模型目录唯一来源 `ModelPaths.modelsDirectory()`。
-3. **`lib/` 内零 URL 字面量**（唯一例外：`lib/services/model_manifest_service.dart`，仅作清单 asset 路径）。
-   所有下载 URL 只存在于 `assets/models/manifest.json`。
-4. **禁止 `print`**（`analysis_options.yaml` 开 `avoid_print`），一律 `AppLog`（tag: `ui.tap` / `permission` / `asr` / `tts` / `download` / `lifecycle` / `error`）。
-5. **禁 `connectivity_plus`**，网络类型判断走自研 `lib/services/network_type_service.dart`。
-6. **`http` 包禁止 POST**；出网仅 GET。
+## 三、推理后端升降级（T0–T3）
 
-## 四、关键服务清单
+所有后端实现 `InferenceBackend.chat(text, context) -> ChatReply(text, patch, undo)`，对用户无感：
 
-| 服务 | 文件 | 职责 |
+| 档 | 实现 | 说明 |
 |---|---|---|
-| 数据库 | `database_helper.dart` | sqflite + SQLCipher，**kDatabaseVersion = 17**，幂等迁移 |
-| 模型管理 | `model_manager.dart` / `model_manifest_service.dart` | ModelType 分发、清单解析、状态查询 |
-| 模型下载 | `model_download_service.dart` | 单文件流式 / 分片 `downloadParts()`、`.part` → `_promote`、暂停取消、流式 MD5 |
-| 下载网络策略 | `download_network_policy.dart` / `network_type_service.dart` | 网络门禁 `confirmDownloadWithNetworkGate`、WiFi-only 队列 |
-| 推荐 | `recommendation_engine.dart` + LLM 管线 | 规则优先，端侧模型可选重排 |
-| 试穿 | `fit_calculator.dart` / 试穿渲染 | 参数化贴图合成（自研 2D 为主） |
-| ASR / TTS | `sherpa_asr_service.dart` / `sherpa_tts_service.dart` | ONNX Runtime 离线推理 |
-| 语音包 | `voice_pack_service.dart` / `tts_dispatcher.dart` | 4 包管理、回退链 neural→system→textOnly |
-| 购买 | `purchase_service.dart` | `PurchaseGateway`（debug = Simulated，release = NativeIap 桩）+ 本地兑换码 |
-| 权限 | `permission_helper.dart` | `ensure()` + 拒绝引导 + 跳设置 |
-| 日志 | `app_log.dart` | 统一 tag，禁 print |
+| T0 | `OnDeviceLlmBackend` | 端侧 GGUF 0.5B 起，prompt 带当前陈列与最近对话；解析 JSON 动作 |
+| T1 | `RuleSafeBackend` | 轻量/低内存/Web；零网络 |
+| T2 | 预留云端辅助 | 边界未定，当前不发请求 |
+| T3 | `RuleSafeBackend` | 超时（15s）/异常 / 离线兜底 |
 
-## 五、数据与存储
+`ResilientBackend` 包装主后端并在超时或异常时自动降级；`DeviceCapabilities.selectTier()` 由 `unifiedTierProvider` 按端选档。
 
-- **数据库**：sqflite + SQLCipher，**v17**，`purchased_voice_packs` 为最新增表。
-- **迁移规则**：新增列/表必须同步 `onUpgrade`；`ALTER` 前查 `sqlite_master`；新表用 `CREATE TABLE IF NOT EXISTS`；同时更新「新建库」路径，并补测试。
-- **文件存储**：全部位于 `getApplicationDocumentsDirectory()`：
-  - `models/` — 模型（唯一入口 `ModelPaths.modelsDirectory()`）
-  - 衣物图片（UUID 命名）+ 400px 缩略图
-  - `tryon/` — 生成的试穿图
-  - `mirror_capture/frames/` — 试衣镜抓拍
-- **轻量偏好**：`shared_preferences`（如试用标记 `voice_pack_trial_<id>`）；敏感项走 `flutter_secure_storage`。
+## 四、数据与存储
 
-## 六、状态管理与路由
+- **数据库**：`kDatabaseVersion = 18`（21 张表），核心表 `wardrobe_items`（单品主图/缩略图/标准化图/骨架/AI 建议分类/尺寸/位置/状态）、`user_profile`、`recommendation_history`、`conversation_history`、`chat_sessions`、`storage_furniture` / `storage_zone`、`laundry_batch`、`model_versions`、`local_preferences` 等。
+- **迁移规则**：新增列/表必须同步 `onUpgrade` 与新建库路径，并补测试；新共享层不升 DB 版本，复用 `local_preferences`。
+- **文件**：全部在应用沙盒；图片压缩存储、标准化图/试穿图按 LRU 清理，日志与缓存设上限。
+- **小数字口径**：`SqliteWardrobeCountSource` 按 `category/subcategory/name` 映射五部位，统计 `is_active=1` 的件数；零录入时保留演示目录值。
 
-- **状态**：Riverpod 2.6.1（`NotifierProvider` / `AsyncNotifierProvider` / `FutureProvider.family`）。异步一律显式 loading/error 态。
-- **路由**：go_router 13.2.5；路由表在 `lib/app.dart`：`/`、`/classic`、`/settings`、`/profile`、`/mirror`、`/voice-packs`、衣橱/录入等。
+## 五、依赖规则（强制）
 
-## 七、网络面（红线边界，白名单）
+1. `lib/core/unified/` 与 `lib/widgets/unified/` **不得**引入 `dart:io` 或原生插件；平台差异一律条件导入。
+2. UI → Services → Database；UI 不得直接 import `database_helper.dart`（共享层通过 `UnifiedPlatformPort` 间接访问）。
+3. `lib/` 零 URL 字面量（白名单 5 文件）；URL 只进 `assets/`。`test/offline_red_line_test.dart` 6/6 绿。
+4. 禁 `print`（`avoid_print`），统一 `AppLog`；禁 `connectivity_plus`，网络探测走 `styleme.network`。
+5. 出网仅 GET 且默认关闭；`http` 包禁 POST。
 
-| 通道 | 文件 | 默认状态 |
-|---|---|---|
-| 模型下载 | `model_download_service.dart` | 端点来自清单；**绝不静默下载**，必经 `confirmDownloadWithNetworkGate` |
-| 清单/元数据 | `model_manifest_service.dart` | 优先本地 asset，远程为兜底 |
-| 趋势包 | `trend_download_service.dart` | **默认关闭** |
-| 电商 | `ecommerce_analytics_service.dart` | 默认空端点 = 零出网；仅 GET |
+## 六、路由与入口
 
-CI 由 `test/offline_red_line_test.dart` 强制扫描网络调用面（当前 6/6 绿）。
+`lib/app.dart` 的 `appRouter`（go_router 13.2.5）：
+- `/` → `UnifiedTodayScreen`（新主入口，全端共享陈列 + 端侧对话）
+- `/today-mirror` → `UnifiedMirrorTodayScreen`（镜端预览，中心换实时镜像）
+- `/voice-home` → 原 `VoiceHomeScreen`（语音与全部既有能力收进二级入口）
+- `/wardrobe` `/add` `/fit-preview` `/settings` `/model-management` `/mirror` 等保持不变
 
-## 八、UI 体系（跨端一致）
+## 七、多端状态
 
-权威定义：`docs/ui_polish_summary.md` 与 `docs/button_interaction_fix.md`。
+| 端 | 状态 |
+|---|---|
+| Android | ✅ `flutter build apk --release` 成功；最新侧载包 `StyleMe-1.1.2-universal-r16.apk`，`verify_apk.py` PASS |
+| Web | ✅ `flutter build web` 成功，Chrome 实测主链路通过；CI `build-web` 守护 |
+| Windows / macOS / Linux | 共享层与条件导入已就绪；本机缺 Visual Studio 工具链，未做桌面构建验证 |
+| iOS | 工程就绪，需 Apple 签名 |
+| HarmonyOS NEXT | ArkTS 工程，需 DevEco/API 12 |
 
-- 主色 seed 紫 + 中性灰阶；圆角 `8 / 12 / 20 / 999`；字号 `11 / 12 / 14 / 16 / 20`；字重统一 `w600`；间距 4/8 网格。
-- 按钮统一 `AppButton`（48dp）/ `AppButton.compact`（40dp）/ `AppIconButton` / `AppTapArea`。
-- 全局 `_minTapTargetStyle`（48×48）兜底存量按钮。
-- 异步按钮用 `onPressedAsync`（自动加载态 + 防连点）；禁用用 `isDisabled`。
-
-## 九、多端策略
-
-| 端 | 目录 | 状态 |
-|---|---|---|
-| Android | `android/` | ✅ 可出 AAB（124.33MB，1.1.1+2） |
-| iOS | `ios/` | 🟡 工程就绪（含 `PrivacyInfo.xcprivacy`），需 Apple 账号签名构建 |
-| HarmonyOS NEXT | `harmonyos/` | 🟡 ArkTS 工程，ASR/TTS + 镜像下载已实装，**本环境无法编译**（缺 DevEco/hvigor），需用户本地或 CI |
-| Web / Windows / macOS / Linux | `web/` `windows/` … | 非目标（脚手架残留） |
-
-## 十、已知技术债
-
-| # | 项 | 影响 | 处置 |
-|---|---|---|---|
-| 1 | `PROJECT_SUMMARY.md` 停留在 2026-08-21（写 DB v5、模块「待开始」） | 文档误导 | 需重写或标记废弃 |
-| 2 | `docs/build_release_guide.md` 头部仍写 v0.1.0+1 | 误导发版 | 改为引用 pubspec 当前值 |
-| 3 | 付费语音包（male-magnetic / lively-girl）仅 GitHub 直链，**大陆可能下不了** | 付费功能不可用 | 需 Gitee token 补境内分片镜像 |
-| 4 | CI 无 Android 构建 + 质量 gate job；OHOS workflow 仅手动触发 | 回归靠本地 | P5 阶段补 |
-| 5 | 商店截图为程序绘制设计稿 | 正式轨道素材不合格 | P5 真机截图后替换 |
-| 6 | `test/` 有 1 个既有失败（日期用例「夏季不推荐羽绒服」） | 遮住真回归 | P5 修复或明确挂账 |
-
-## 十一、变更记录
+## 八、变更记录
 
 | 日期 | 版本 | 说明 |
 |---|---|---|
 | 2026-09-21 | v1.0 | 回溯补建，固化 1.1.1+2 架构基线 |
+| 2026-12-26 | v2.0 | 重写为全端共享契约 + 条件导入平台抽象 + T0–T3 后端升降级 + DB v18 |

@@ -1,0 +1,675 @@
+graph LR
+  n0["app.dart"]
+  n1["core/background_segment.dart"]
+  n2["core/batch_assign_parser.dart"]
+  n3["core/body_metrics.dart"]
+  n4["core/body_shape.dart"]
+  n5["core/care_voice_parser.dart"]
+  n6["core/color_extractor.dart"]
+  n7["core/constants.dart"]
+  n8["core/database_helper.dart"]
+  n9["core/device_utils.dart"]
+  n10["core/holidays_cn.dart"]
+  n11["core/image_processor.dart"]
+  n12["core/lifecycle_command_parser.dart"]
+  n13["core/llm_isolate.dart"]
+  n14["core/llm_isolate_web.dart"]
+  n15["core/llm_prompt.dart"]
+  n16["core/local_llm.dart"]
+  n17["core/model_backend.dart"]
+  n18["core/model_config.dart"]
+  n19["core/model_manager.dart"]
+  n20["core/model_path_store.dart"]
+  n21["core/model_paths.dart"]
+  n22["core/model_type.dart"]
+  n23["core/performance_settings.dart"]
+  n24["core/personalization_model.dart"]
+  n25["core/personalization_profile.dart"]
+  n26["core/personalization_service.dart"]
+  n27["core/phash.dart"]
+  n28["core/platform/platform_profile.dart"]
+  n29["core/pose_voice_parser.dart"]
+  n30["core/preset_tags.dart"]
+  n31["core/responsive.dart"]
+  n32["core/secure_key_storage.dart"]
+  n33["core/standard_library.dart"]
+  n34["core/style_code_service.dart"]
+  n35["core/style_scale.dart"]
+  n36["core/unified/backends.dart"]
+  n37["core/unified/backends_io.dart"]
+  n38["core/unified/backends_web.dart"]
+  n39["core/unified/chat_turn.dart"]
+  n40["core/unified/controller.dart"]
+  n41["core/unified/inference.dart"]
+  n42["core/unified/intake.dart"]
+  n43["core/unified/platform.dart"]
+  n44["core/unified/platform_io.dart"]
+  n45["core/unified/platform_web.dart"]
+  n46["core/unified/slot.dart"]
+  n47["core/unified/voice_input.dart"]
+  n48["core/unified/voice_input_io.dart"]
+  n49["core/unified/voice_input_web.dart"]
+  n50["core/unified/voice_output.dart"]
+  n51["core/unified/voice_output_io.dart"]
+  n52["core/unified/voice_output_web.dart"]
+  n53["core/unified/wardrobe_draft.dart"]
+  n54["core/voice_capture_parser.dart"]
+  n55["core/voice_commands.dart"]
+  n56["core/voice_prefs.dart"]
+  n57["core/weather_prefs.dart"]
+  n58["logic/maintenance_handler.dart"]
+  n59["main.dart"]
+  n60["models/conversation_message.dart"]
+  n61["models/ecommerce_event.dart"]
+  n62["models/ecommerce_product.dart"]
+  n63["models/ecommerce_settings.dart"]
+  n64["models/item_measurements.dart"]
+  n65["models/laundry_batch.dart"]
+  n66["models/location_history.dart"]
+  n67["models/model_version.dart"]
+  n68["models/outfit.dart"]
+  n69["models/pose_template.dart"]
+  n70["models/storage_furniture.dart"]
+  n71["models/style_profile.dart"]
+  n72["models/temporary_location.dart"]
+  n73["models/user_profile.dart"]
+  n74["models/wardrobe_item.dart"]
+  n75["models/weather_info.dart"]
+  n76["presentation/outfit_preview.dart"]
+  n77["providers/location_history_provider.dart"]
+  n78["providers/model_provider.dart"]
+  n79["providers/model_scan_provider.dart"]
+  n80["providers/pose_provider.dart"]
+  n81["providers/recommendation_provider.dart"]
+  n82["providers/storage_provider.dart"]
+  n83["providers/unified_provider.dart"]
+  n84["providers/user_provider.dart"]
+  n85["providers/voice_provider.dart"]
+  n86["providers/wardrobe_provider.dart"]
+  n87["screens/add_item_screen.dart"]
+  n88["screens/conversation_history_screen.dart"]
+  n89["screens/download_consent_flow.dart"]
+  n90["screens/first_run_guide.dart"]
+  n91["screens/fit_preview_screen.dart"]
+  n92["screens/item_detail_screen.dart"]
+  n93["screens/location_screen.dart"]
+  n94["screens/mirror_screen.dart"]
+  n95["screens/model_management_screen.dart"]
+  n96["screens/organize_screen.dart"]
+  n97["screens/profile_screen.dart"]
+  n98["screens/relayout_screen.dart"]
+  n99["screens/settings_screen.dart"]
+  n100["screens/splash_screen.dart"]
+  n101["screens/storage_screen.dart"]
+  n102["screens/unified_today_screen.dart"]
+  n103["screens/voice_capture_flow.dart"]
+  n104["screens/voice_home_screen.dart"]
+  n105["screens/voice_pack_screen.dart"]
+  n106["screens/wardrobe_screen.dart"]
+  n107["screens/zone_annotation_screen.dart"]
+  n108["services/battery_info.dart"]
+  n109["services/beauty_recommender.dart"]
+  n110["services/boot_log.dart"]
+  n111["services/care_knowledge.dart"]
+  n112["services/conversation_service.dart"]
+  n113["services/download_error_catalog.dart"]
+  n114["services/download_network_policy.dart"]
+  n115["services/download_speed_estimator.dart"]
+  n116["services/ecommerce_analytics_service.dart"]
+  n117["services/ecommerce_service.dart"]
+  n118["services/external_camera_service.dart"]
+  n119["services/fit_calculator.dart"]
+  n120["services/garment_keypoints.dart"]
+  n121["services/garment_standardizer.dart"]
+  n122["services/image_recognition_service.dart"]
+  n123["services/image_segmentation_service.dart"]
+  n124["services/llm_service.dart"]
+  n125["services/location_service.dart"]
+  n126["services/lora_training_service.dart"]
+  n127["services/mesh_warp.dart"]
+  n128["services/mic_array_service.dart"]
+  n129["services/model_download_service.dart"]
+  n130["services/model_manifest_service.dart"]
+  n131["services/model_scan_service.dart"]
+  n132["services/network_type_service.dart"]
+  n133["services/notification_service.dart"]
+  n134["services/offline_asr_service.dart"]
+  n135["services/organize_service.dart"]
+  n136["services/permission_helper.dart"]
+  n137["services/permission_service.dart"]
+  n138["services/perspective_correction.dart"]
+  n139["services/piper_tts_service.dart"]
+  n140["services/pose_anchors.dart"]
+  n141["services/pose_auto_switcher.dart"]
+  n142["services/pose_preference_learner.dart"]
+  n143["services/pose_scorer.dart"]
+  n144["services/product_catalog_service.dart"]
+  n145["services/providers/asr_provider.dart"]
+  n146["services/providers/capability.dart"]
+  n147["services/providers/file_provider.dart"]
+  n148["services/providers/permission_provider.dart"]
+  n149["services/providers/provider_factory.dart"]
+  n150["services/providers/tts_provider.dart"]
+  n151["services/purchase_service.dart"]
+  n152["services/recommendation_engine.dart"]
+  n153["services/shared_model_import_service.dart"]
+  n154["services/sherpa_asr_service.dart"]
+  n155["services/sherpa_kws_service.dart"]
+  n156["services/sherpa_tts_service.dart"]
+  n157["services/temporary_location_service.dart"]
+  n158["services/trend_download_service.dart"]
+  n159["services/trend_inspiration_service.dart"]
+  n160["services/tryon_diffusion_service.dart"]
+  n161["services/tts_audio_player.dart"]
+  n162["services/tts_dispatcher.dart"]
+  n163["services/voice_pack_service.dart"]
+  n164["services/voice_service.dart"]
+  n165["services/voiceprint_service.dart"]
+  n166["services/wifi_only_queue.dart"]
+  n167["services/zone_detection_service.dart"]
+  n168["utils/app_log.dart"]
+  n169["utils/error_feedback.dart"]
+  n170["utils/image_processor.dart"]
+  n171["widgets/app_button.dart"]
+  n172["widgets/body_model_canvas.dart"]
+  n173["widgets/body_silhouette_painter.dart"]
+  n174["widgets/empty_state.dart"]
+  n175["widgets/item_popup_dialog.dart"]
+  n176["widgets/outfit_preview_card.dart"]
+  n177["widgets/scale_tap.dart"]
+  n178["widgets/section_card.dart"]
+  n179["widgets/split_recommendation_panel.dart"]
+  n180["widgets/standard_outfit_demos.dart"]
+  n181["widgets/storage_photo_zone_picker.dart"]
+  n182["widgets/storage_zone_picker_sheet.dart"]
+  n183["widgets/trend_inspiration_section.dart"]
+  n184["widgets/unified/contour_stage.dart"]
+  n185["widgets/unified/mirror_center_stage.dart"]
+  n186["widgets/unified/mirror_center_stage_io.dart"]
+  n187["widgets/unified/mirror_center_stage_web.dart"]
+  n188["widgets/voice_input_bar.dart"]
+  n189["widgets/zone_highlight_overlay.dart"]
+  n2 --> n7
+  n2 --> n70
+  n2 --> n74
+  n3 --> n73
+  n8 --> n61
+  n8 --> n62
+  n8 --> n63
+  n8 --> n65
+  n8 --> n66
+  n8 --> n67
+  n8 --> n70
+  n8 --> n72
+  n8 --> n73
+  n8 --> n74
+  n12 --> n70
+  n12 --> n74
+  n15 --> n73
+  n15 --> n74
+  n19 --> n67
+  n19 --> n124
+  n25 --> n74
+  n26 --> n68
+  n26 --> n74
+  n26 --> n108
+  n28 --> n168
+  n34 --> n71
+  n37 --> n19
+  n44 --> n8
+  n48 --> n134
+  n51 --> n164
+  n58 --> n7
+  n58 --> n8
+  n58 --> n54
+  n58 --> n66
+  n58 --> n74
+  n58 --> n164
+  n61 --> n7
+  n63 --> n7
+  n71 --> n4
+  n73 --> n7
+  n74 --> n120
+  n77 --> n8
+  n77 --> n66
+  n78 --> n8
+  n78 --> n9
+  n78 --> n19
+  n78 --> n21
+  n78 --> n67
+  n78 --> n129
+  n78 --> n130
+  n78 --> n154
+  n78 --> n155
+  n78 --> n156
+  n78 --> n166
+  n79 --> n131
+  n80 --> n141
+  n80 --> n142
+  n81 --> n68
+  n81 --> n74
+  n81 --> n152
+  n82 --> n8
+  n82 --> n11
+  n82 --> n70
+  n83 --> n36
+  n83 --> n40
+  n83 --> n41
+  n83 --> n43
+  n83 --> n46
+  n84 --> n8
+  n84 --> n73
+  n85 --> n7
+  n85 --> n23
+  n85 --> n68
+  n85 --> n74
+  n85 --> n134
+  n85 --> n139
+  n85 --> n164
+  n85 --> n165
+  n85 --> n168
+  n86 --> n8
+  n86 --> n11
+  n86 --> n74
+  n87 --> n6
+  n87 --> n7
+  n87 --> n8
+  n87 --> n11
+  n87 --> n27
+  n87 --> n30
+  n87 --> n64
+  n87 --> n70
+  n87 --> n74
+  n87 --> n86
+  n87 --> n118
+  n87 --> n120
+  n87 --> n121
+  n87 --> n122
+  n87 --> n134
+  n87 --> n136
+  n87 --> n139
+  n87 --> n168
+  n87 --> n169
+  n87 --> n171
+  n87 --> n178
+  n87 --> n181
+  n88 --> n60
+  n88 --> n112
+  n89 --> n114
+  n89 --> n166
+  n89 --> n171
+  n90 --> n9
+  n90 --> n22
+  n90 --> n54
+  n90 --> n56
+  n90 --> n73
+  n90 --> n84
+  n90 --> n85
+  n90 --> n130
+  n90 --> n134
+  n90 --> n137
+  n90 --> n164
+  n90 --> n171
+  n91 --> n3
+  n91 --> n7
+  n91 --> n64
+  n91 --> n69
+  n91 --> n73
+  n91 --> n74
+  n91 --> n80
+  n91 --> n81
+  n91 --> n84
+  n91 --> n119
+  n91 --> n120
+  n91 --> n121
+  n91 --> n127
+  n91 --> n140
+  n91 --> n141
+  n91 --> n143
+  n91 --> n160
+  n91 --> n171
+  n91 --> n172
+  n92 --> n7
+  n92 --> n66
+  n92 --> n74
+  n92 --> n77
+  n92 --> n86
+  n92 --> n111
+  n92 --> n125
+  n92 --> n169
+  n92 --> n171
+  n93 --> n68
+  n93 --> n70
+  n93 --> n74
+  n93 --> n82
+  n93 --> n85
+  n93 --> n171
+  n93 --> n176
+  n93 --> n189
+  n94 --> n7
+  n94 --> n23
+  n94 --> n26
+  n94 --> n35
+  n94 --> n55
+  n94 --> n68
+  n94 --> n71
+  n94 --> n73
+  n94 --> n74
+  n94 --> n81
+  n94 --> n84
+  n94 --> n85
+  n94 --> n86
+  n94 --> n118
+  n94 --> n128
+  n94 --> n152
+  n94 --> n171
+  n94 --> n175
+  n94 --> n176
+  n95 --> n9
+  n95 --> n19
+  n95 --> n20
+  n95 --> n78
+  n95 --> n113
+  n95 --> n129
+  n95 --> n130
+  n95 --> n131
+  n95 --> n168
+  n95 --> n169
+  n95 --> n171
+  n96 --> n7
+  n96 --> n72
+  n96 --> n74
+  n96 --> n85
+  n96 --> n86
+  n96 --> n135
+  n96 --> n157
+  n96 --> n171
+  n96 --> n188
+  n97 --> n4
+  n97 --> n23
+  n97 --> n73
+  n97 --> n84
+  n97 --> n118
+  n97 --> n128
+  n97 --> n171
+  n97 --> n178
+  n98 --> n2
+  n98 --> n7
+  n98 --> n8
+  n98 --> n11
+  n98 --> n66
+  n98 --> n70
+  n98 --> n74
+  n98 --> n82
+  n98 --> n86
+  n98 --> n125
+  n98 --> n134
+  n98 --> n137
+  n98 --> n139
+  n98 --> n167
+  n98 --> n171
+  n98 --> n189
+  n99 --> n7
+  n99 --> n9
+  n99 --> n16
+  n99 --> n19
+  n99 --> n20
+  n99 --> n23
+  n99 --> n26
+  n99 --> n31
+  n99 --> n56
+  n99 --> n63
+  n99 --> n67
+  n99 --> n110
+  n99 --> n117
+  n99 --> n139
+  n99 --> n144
+  n99 --> n156
+  n99 --> n158
+  n99 --> n162
+  n99 --> n163
+  n99 --> n165
+  n99 --> n169
+  n99 --> n171
+  n99 --> n178
+  n100 --> n8
+  n100 --> n19
+  n100 --> n23
+  n101 --> n7
+  n101 --> n11
+  n101 --> n70
+  n101 --> n82
+  n101 --> n137
+  n101 --> n171
+  n102 --> n40
+  n102 --> n42
+  n102 --> n43
+  n102 --> n46
+  n102 --> n53
+  n102 --> n83
+  n102 --> n184
+  n102 --> n185
+  n103 --> n6
+  n103 --> n7
+  n103 --> n11
+  n103 --> n54
+  n103 --> n74
+  n103 --> n85
+  n103 --> n86
+  n103 --> n165
+  n103 --> n171
+  n104 --> n4
+  n104 --> n5
+  n104 --> n7
+  n104 --> n8
+  n104 --> n10
+  n104 --> n12
+  n104 --> n16
+  n104 --> n19
+  n104 --> n23
+  n104 --> n26
+  n104 --> n29
+  n104 --> n35
+  n104 --> n55
+  n104 --> n56
+  n104 --> n57
+  n104 --> n58
+  n104 --> n66
+  n104 --> n68
+  n104 --> n69
+  n104 --> n70
+  n104 --> n72
+  n104 --> n73
+  n104 --> n74
+  n104 --> n77
+  n104 --> n79
+  n104 --> n80
+  n104 --> n81
+  n104 --> n82
+  n104 --> n84
+  n104 --> n85
+  n104 --> n86
+  n104 --> n111
+  n104 --> n112
+  n104 --> n125
+  n104 --> n131
+  n104 --> n135
+  n104 --> n141
+  n104 --> n152
+  n104 --> n153
+  n104 --> n155
+  n104 --> n157
+  n104 --> n164
+  n104 --> n168
+  n104 --> n171
+  n104 --> n176
+  n104 --> n182
+  n104 --> n183
+  n104 --> n188
+  n105 --> n129
+  n105 --> n139
+  n105 --> n151
+  n105 --> n156
+  n105 --> n163
+  n105 --> n171
+  n105 --> n178
+  n106 --> n7
+  n106 --> n31
+  n106 --> n33
+  n106 --> n66
+  n106 --> n70
+  n106 --> n74
+  n106 --> n86
+  n106 --> n125
+  n106 --> n171
+  n106 --> n174
+  n106 --> n180
+  n106 --> n182
+  n107 --> n7
+  n107 --> n8
+  n107 --> n11
+  n107 --> n70
+  n107 --> n82
+  n107 --> n137
+  n107 --> n167
+  n107 --> n171
+  n107 --> n189
+  n110 --> n168
+  n112 --> n8
+  n112 --> n60
+  n116 --> n7
+  n116 --> n8
+  n116 --> n61
+  n116 --> n63
+  n117 --> n7
+  n117 --> n8
+  n117 --> n63
+  n119 --> n3
+  n119 --> n64
+  n122 --> n7
+  n124 --> n7
+  n124 --> n9
+  n124 --> n13
+  n124 --> n16
+  n124 --> n21
+  n124 --> n22
+  n124 --> n74
+  n125 --> n8
+  n125 --> n66
+  n125 --> n74
+  n126 --> n7
+  n126 --> n24
+  n126 --> n26
+  n129 --> n8
+  n129 --> n19
+  n129 --> n20
+  n129 --> n21
+  n129 --> n67
+  n130 --> n9
+  n130 --> n22
+  n131 --> n19
+  n131 --> n20
+  n131 --> n21
+  n134 --> n9
+  n134 --> n21
+  n135 --> n7
+  n135 --> n8
+  n135 --> n72
+  n135 --> n74
+  n136 --> n168
+  n139 --> n9
+  n141 --> n69
+  n142 --> n69
+  n143 --> n4
+  n143 --> n69
+  n143 --> n73
+  n143 --> n74
+  n144 --> n7
+  n144 --> n8
+  n144 --> n62
+  n144 --> n63
+  n145 --> n28
+  n145 --> n134
+  n145 --> n154
+  n145 --> n164
+  n145 --> n168
+  n146 --> n168
+  n147 --> n28
+  n147 --> n131
+  n147 --> n153
+  n147 --> n168
+  n148 --> n28
+  n148 --> n136
+  n148 --> n168
+  n149 --> n28
+  n149 --> n168
+  n150 --> n28
+  n150 --> n139
+  n150 --> n162
+  n150 --> n164
+  n150 --> n168
+  n151 --> n8
+  n152 --> n7
+  n152 --> n9
+  n152 --> n15
+  n152 --> n16
+  n152 --> n19
+  n152 --> n23
+  n152 --> n26
+  n152 --> n68
+  n152 --> n73
+  n152 --> n74
+  n152 --> n75
+  n153 --> n22
+  n155 --> n21
+  n156 --> n21
+  n157 --> n8
+  n157 --> n66
+  n157 --> n72
+  n157 --> n74
+  n160 --> n21
+  n160 --> n22
+  n160 --> n73
+  n160 --> n172
+  n163 --> n21
+  n163 --> n22
+  n164 --> n9
+  n164 --> n23
+  n164 --> n28
+  n171 --> n168
+  n172 --> n3
+  n172 --> n73
+  n172 --> n119
+  n172 --> n170
+  n173 --> n3
+  n175 --> n7
+  n175 --> n74
+  n175 --> n85
+  n176 --> n31
+  n176 --> n33
+  n176 --> n68
+  n176 --> n74
+  n176 --> n81
+  n176 --> n84
+  n176 --> n109
+  n179 --> n31
+  n179 --> n68
+  n179 --> n74
+  n180 --> n33
+  n181 --> n7
+  n181 --> n70
+  n181 --> n82
+  n182 --> n70
+  n182 --> n82
+  n183 --> n159
+  n183 --> n168
+  n184 --> n40
+  n184 --> n46
+  n184 --> n47
+  n184 --> n50
+  n186 --> n118
+  n188 --> n31
+  n188 --> n85
+  n188 --> n136
+  n188 --> n168
+  n188 --> n169

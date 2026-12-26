@@ -1,5 +1,10 @@
 # StyleMe 全量测试报告
 
+> **2026-12-26 当前基线**：`flutter test --no-pub` **841 通过 / 5 跳过 / 0 失败，exit 0**（`build/verify_full19.log`）；
+> `flutter analyze` 21 issues / 0 error；`offline_red_line_test.dart` 6/6；`flutter build web` 成功。
+> 新增共享层测试：`test/unified_outfit_test.dart`、`unified_platform_test.dart`、`unified_intake_test.dart`、`unified_route_test.dart`、`unified_voice_test.dart`。
+> 以下为 2026-09-21 P5 质量关卡的历史报告，保留作回归根因档案。
+
 - **生成时间**：2026-09-21（P5 质量关卡）
 - **环境**：Flutter 3.47.0 / Dart 3.13.0，Windows，flutter_tester（已清代理）
 - **命令**：`dart.exe --disable-dart-dev flutter_tools.snapshot test test/`（脚本 `tool/run_flutter_tests.py`）

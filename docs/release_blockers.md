@@ -1,6 +1,6 @@
 # P6 上架发布 · 发布阻塞清单（Release Blocker）
 
-> 生成：2026-09-21 ｜ 更新：2026-09-22 ｜ 目标版本：**v1.1.2+3**
+> 生成：2026-09-21 ｜ 更新：2026-12-25 ｜ 目标版本：**v1.1.2+3**
 > 红线：**任何 blocker 未清空，不得上传 Play Console。**
 
 ---
@@ -10,14 +10,19 @@
 | # | Blocker | 状态 | 责任方 | 完成判据 |
 |---|---|---|---|---|
 | B1 | **真机验收未执行** | ⚠️ 受阻 | 用户 | `docs/device_acceptance_guide.md` §1–§6 全过。**adb 通道已确认不可用（见 B9）→ 改走 MTP 侧载** |
-| B2 | 测试门禁不绿（日期敏感用例「夏季不推荐羽绒服」） | ✅ 已解决 | Agent | 全量 **796 通过 / 5 跳过 / 0 失败 exit 0**（2026-09-21） |
+| B2 | 测试门禁不绿（日期敏感用例「夏季不推荐羽绒服」） | ✅ 已解决 | Agent | 全量 **822 通过 / 5 跳过 / 0 失败 exit 0**（2026-12-25 实测） |
 | B3 | **商店截图仍为程序绘制设计稿** | ❌ 阻塞正式轨道 | 用户 + Agent | `tool/build_store_screenshots.py --check` exit 0 |
 | B4 | 付费语音包大陆不可下载（male-magnetic / lively-girl 仅 GitHub 直链） | ✅ 已解决 | Agent | 境内分片镜像已发布 + manifest 已回填 + 端到端 MD5 验证通过（见 §F） |
 | B5 | versionCode 未递增 | ✅ 已解决 | Agent | `pubspec.yaml` → **`1.1.2+3`**（2026-09-22）；AAB + 3 个 APK 分包已重建并全项校验 PASS（见 §H） |
 | B6 | upload-key.jks 未离线备份确认 | ⚠️ 风险 | 用户 | 用户确认已备份（丢失=永久无法更新） |
-| B7 | **APK 冒烟包已产出**（新增） | ✅ 已解决 | Agent | 3 个 ABI 分包全部 PASS，版本/权限/签名逐项核对（见 §H） |
+| B7 | **APK 冒烟包已产出**（新增） | ✅ 已解决 | Agent | 3 个 ABI 分包全部 PASS（见 §H）；**最新侧载包为通用包 r10**（见 §K） |
 | B8 | **本机无法访问 Play Console**（新增） | ❌ 阻塞上传 | 用户 | 需在能访问 Google 的网络下手动上传 AAB（见 §I） |
 | B9 | **该设备 ROM 屏蔽 ADB，adb 通道不可用**（新增） | ⛔ 不可解 | — | 见 §J；改用 MTP 侧载验证 |
+
+> **2026-12-25 更新**：在 HEAD `649b26d` 上复测 `flutter analyze --no-pub`（0 error，21 info/warning）与
+> `flutter test --no-pub`（822 通过 / 5 跳过 / 0 失败，exit 0），均绿。B2 基线更新为 822。
+> 注意：§H 的 3 个 ABI 分包是 2026-09-23 产物，不含 9/23–10/1 的 16 个修复；
+> 真机侧载请一律使用 §K 的通用包 r10。
 
 > **2026-09-23 更新**：新增 **B9** —— 实测设备 HUAWEI Pura 70 Pro+（HarmonyOS 4.x）的
 > 开发者选项**只有「USB 调试」一项，无「"仅充电"模式下允许 ADB 调试」**，USB 枚举
@@ -43,7 +48,7 @@
 | **推荐引擎组套缺陷修复** | 年龄/换季小衣橱用户点推荐会抛异常；`relaxFiltersForComposability` + 2 条回归用例 |
 | **付费语音包境内镜像** | 见 §F |
 
-> ⚠️ 上一版 AAB 内嵌的是**旧版** manifest（不含付费包分片）→ B5 已清，重建后生效。
+> 上一版 AAB 内嵌的是旧版 manifest（不含付费包分片）；B5 已清，且 2026-12-25 已按 HEAD 重建 AAB（见 §K）。
 
 ---
 
@@ -226,3 +231,23 @@ python tool/verify_download.bat
 该层是复合设备，值本就稀少（仅 `DeviceDesc` / `Service=usbccgp`），**真实型号与驱动绑定在
 实例子键 `VID_xx&PID_xx\<实例ID>` 里** → 脚本把「驱动良好」误报成「驱动未装」，
 **误导了两轮排查方向**。现改为递归下钻实例子键。
+
+---
+
+## K. 当前基线核验与最新侧载包（2026-12-25）
+
+| 项 | 实测结果 |
+|---|---|
+| HEAD | `649b26d`（2026-10-01）`fix(voice): 文字输入「无法发出」——LLM 推理超时 + 发送即时反馈 + 输入框自动聚焦` |
+| Git | `master` 工作区干净；领先 `origin/master` **16 个提交**未推送；远端 `https://gitee.com/yan-tongda/style-me.git` |
+| 静态分析 | `flutter analyze --no-pub`：**0 error / 1 warning / 20 info**（21 issues，与 CI 注释基线一致） |
+| 全量测试 | `flutter test --no-pub`：**841 通过 / 5 跳过 / 0 失败，exit 0**（2026-12-26，日志 `build/verify_full18.log`） |
+| 最新侧载包 | `build/apk_fixed/StyleMe-1.1.2-universal-r15.apk`（2026-12-26，158.70 MB，`verify_apk.py` PASS，sha256 `36B02A16…C5`） |
+| 新主链路验收清单 | `docs/device_acceptance_v2.md`（端侧对话 + 拍照建档 + 小数字 + 明细页） |
+| 穷尽拓扑 | `docs/topology.md`（190 节点 / 484 条内部依赖边） |
+| 最新 AAB | `build/app/outputs/bundle/release/app-release.aab` 已按 HEAD `649b26d` 重建（2026-12-25 21:35，131,280,634 B = 125.20 MiB，sha256 `F3864AECE67ABEEC...`）；B8 仍待用户手动上传 |
+| 待用户确认 | 装 r10 后**清数据重测**文字发送：衣橱空应显示「衣橱还空着」字幕，衣橱非空应先显示「好的，正在为你搭配…」再出结果 |
+
+> 注意：§H 的 3 个 ABI 分包（`app-*-release.apk`）与 `build/apk_fixed/` 中 r2–r9 均为历史包，
+> 不含 `4c4e03a` 之后的对话记录、语音唤醒/退出、60fps 转场、LLM 超时等修复；
+> B1 真机验收与 MTP 侧载请只用 **r10**。

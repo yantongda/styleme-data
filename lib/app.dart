@@ -19,6 +19,7 @@ import 'screens/relayout_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/splash_screen.dart';
 import 'screens/storage_screen.dart';
+import 'screens/unified_today_screen.dart';
 import 'screens/voice_capture_flow.dart';
 import 'screens/voice_home_screen.dart';
 import 'screens/voice_pack_screen.dart';
@@ -78,7 +79,7 @@ class _SilkyPageTransitionsBuilder extends PageTransitionsBuilder {
 }
 
 /// 应用路由配置（go_router）。
-final GoRouter _router = GoRouter(  // 启动页先行初始化本地加密数据库，再跳转首页。
+final GoRouter appRouter = GoRouter(  // 启动页先行初始化本地加密数据库，再跳转首页。
   initialLocation: '/splash',
   routes: <RouteBase>[
     GoRoute(
@@ -88,9 +89,27 @@ final GoRouter _router = GoRouter(  // 启动页先行初始化本地加密数�
     ),
     GoRoute(
       path: '/',
-      // 极简语音首页（语音优先主界面）。
+      // 全端共享「轮廓锚点陈列 + 端侧对话」新主入口（手机 / 桌面 / 网页同构）。
+      builder: (BuildContext context, GoRouterState state) =>
+          const UnifiedTodayScreen(),
+    ),
+    GoRoute(
+      path: '/voice-home',
+      // 原语音首页收进二级入口，保留全部既有语音与设置能力。
       builder: (BuildContext context, GoRouterState state) =>
           const VoiceHomeScreen(),
+    ),
+    GoRoute(
+      path: '/today',
+      // 全端共享「轮廓锚点陈列 + 端侧对话」首页骨架（手机 / 桌面 / 网页同构）。
+      builder: (BuildContext context, GoRouterState state) =>
+          const UnifiedTodayScreen(),
+    ),
+    GoRoute(
+      path: '/today-mirror',
+      // 镜端预览：只替换中心区域为实时镜像，其余与手机 / 桌面 / 网页共用。
+      builder: (BuildContext context, GoRouterState state) =>
+          const UnifiedMirrorTodayScreen(),
     ),
     // 首次使用语音引导。
     GoRoute(
@@ -302,7 +321,7 @@ class StyleMeApp extends StatelessWidget {
         Locale('zh', 'CN'),
         Locale('en', 'US'),
       ],
-      routerConfig: _router,
+      routerConfig: appRouter,
     );
   }
 }

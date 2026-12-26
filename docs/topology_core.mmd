@@ -1,0 +1,118 @@
+graph LR
+  U[50-00后居家带娃女性] -->|偶尔拍一张 / 自然聊天| PH[手机端 ContourStage]
+  U -->|键盘 / 语音| WB[网页端 ContourStage]
+  U -->|键盘 / 语音| DT[桌面端 ContourStage]
+  U -->|站到镜前说话| MR[未来镜端 CenterStage]
+
+  PH --> CORE[统一产品契约 OutfitPatch]
+  WB --> CORE
+  DT --> CORE
+  MR --> CORE
+
+  CORE --> CS[ContourStage 响应式陈列]
+  CORE --> CTRL[UnifiedOutfitController]
+  CORE --> SA[SlotAnchor 五部位锚点]
+  CORE --> IB[InferenceBackend 统一推理接口]
+  CORE --> US[UnifiedStorage 本地存储]
+
+  CS --> CARD[授权单品卡 + 右上角小数字]
+  CS --> CHAT[端侧对话条]
+  CS --> BTN[换一套 / 就穿这套 OK]
+  CS --> VOICE[点一下说话 + 语音播报 + 明细页]
+  CARD -->|点图只换这一格| CTRL
+  CHAT -->|自然语言| CTRL
+  BTN -->|渐进换三格 / 确认| CTRL
+  VOICE -->|OfflineAsrService / VoiceService| CTRL
+  CTRL -->|只改一两格| CS
+  CTRL -->|不是这个撤回上一处| CS
+  CTRL -->|回复 + OutfitPatch| IB
+  CTRL -->|状态与对话| US
+
+  SA --> HAT[帽子 头侧]
+  SA --> JEW[首饰 颈侧]
+  SA --> TOP[上衣 肩侧]
+  SA --> BOT[下装 腿侧]
+  SA --> SHO[鞋 脚侧]
+
+  IB -->|T0 端侧LLM| T0[llama_cpp_dart GGUF 0.5B]
+  IB -->|T1 端侧轻量| T1[sherpa_onnx / TFLite INT8]
+  IB -->|T2 可选辅助| T2[云端大模型辅助]
+  IB -->|T3 兜底| T3[规则安全网]
+  CAP[DeviceCapabilities 能力探测] -->|按端选档| IB
+  PM[PerformanceSettings / ModelManager 自动选档与内存降级] --> CAP
+  T0 -.->|超时降级| T3
+  T1 -.->|低置信降级| T3
+
+  US -->|local_preferences JSON| PF[local_preferences 表]
+  US -->|Web localStorage / IndexedDB| WEB[platform_web 适配]
+  US -->|IO SQLCipher| PIO[platform_io 适配]
+  PIO --> DB[(DatabaseHelper SQLCipher v18)]
+
+  DB --> WI[wardrobe_items 单品主表]
+  DB --> UP[user_profile 身材档位]
+  DB --> RH[recommendation_history 推荐流水]
+  DB --> LB[laundry_batch 洗护批次]
+  DB --> LH[location_history 位置流水]
+  DB --> CH[conversation_history 对话记录 v18]
+  DB --> CSH[chat_sessions]
+  DB --> SF[storage_furniture / storage_zone]
+  DB --> TL[temporary_location]
+  DB --> WP[purchased_voice_packs]
+  DB --> MV[model_versions]
+  DB --> TC[trend_cache / ecommerce_* 可清缓存]
+  DB --> LP[local_preferences]
+  DB --> CK[care_knowledge / beauty_products / makeup_rules]
+
+  WCS[SqliteWardrobeCountSource] -->|统计在柜件数| WI
+  WCS -->|按分类映射五部位| SA
+  WCS -->|覆盖右上角小数字| CARD
+  MERGE[mergeWardrobeCounts] --> WCS
+  MERGE --> CAT[61维标签属性训练管线 ml/]
+
+  PH -->|拍照录入| PIC[image_picker / 标准化图管线]
+  PIC -->|端侧识主色 + 大类轻确认| INTAKE[WardrobeIntakeService]
+  INTAKE -->|countInWardrobe| CARD
+  PIC --> IR[image_recognition_service 主色与图案]
+  PIC --> SEG[image_segmentation_service 去背]
+  PIC --> NORM[ImageProcessor.normalizeClothing 白底图]
+  IR --> WI
+  SEG --> NORM
+  NORM -->|standardized_image_path / garment_skeleton| WI
+  CAT -->|训练小模型下发| T1
+  CAT -->|属性标注| IR
+
+  CTRL <-->|本地偏好与共现| PERS[PersonalizationService MLP 端侧画像]
+  PERS --> RH
+  PERS --> CH
+  PERS -->|越用越懂她| T0
+  REC[recommendation_engine 规则+LLM双路径] -->|候选与搭配| CTRL
+  REC --> PERS
+  REC --> CK
+  REC --> WI
+
+  PH -->|现有入口| VHS[VoiceHomeScreen]
+  PH -->|路由 /today| UTS[UnifiedTodayScreen]
+  PH -->|镜端入口| MS[MirrorScreen 9:20 等身屏]
+  VHS --> REC
+  UTS --> CS
+  MS -->|外接摄像头共享目录桥| EC[ExternalCameraService]
+  MS -->|远场语音预留| MA[MicArrayService]
+  MS -->|手机遥控通道| CTRL
+  EC --> MR
+  MA --> MR
+  MR -->|真人居中无遮挡| CS
+
+  AS[assets 内置先验] -->|标准图册 / 护理 / 美妆 / 标签| REC
+  AS -->|manifest.json 模型清单| MM[ModelManager]
+  AS -->|授权搭配图| CARD
+  MM --> T0
+  MM --> T1
+  MM -->|Wifi-only 分片下载 MD5| DL[model_download_service]
+  DL -->|Gitee 公开镜像| CLD[云端模型仓库]
+  CLD -->|云端训练精进| CAT
+  CLD -->|下发轻量模型| T1
+  T2 -->|仅文本意图与品类标签| CLD
+  T2 -.->|照片与衣橱明细永不出云| DB
+
+  PROT[换机加密迁移包] -.-> US
+  PROT -.->|手机到镜端单向同步| MR
