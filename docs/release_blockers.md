@@ -245,7 +245,7 @@ python tool/verify_download.bat
 | 最新侧载包 | `build/apk_fixed/StyleMe-1.1.2-universal-r18.apk`（2026-12-26，158.70 MB，`verify_apk.py` PASS，sha256 `A9C5B9E2…88`） |
 | 新主链路验收清单 | `docs/device_acceptance_v2.md`（端侧对话 + 拍照建档 + 小数字 + 明细页） |
 | 穷尽拓扑 | `docs/topology.md`（190 节点 / 484 条内部依赖边） |
-| CI 门禁现状 | ✅ GitHub 镜像 `yantongda/styleme` 已建立并自动触发 `.github/workflows/quality-gate.yml`（analyze / red-line / test / build-apk / build-web）；Gitee 主仓需另开 Gitee Go 才有本地自动门禁 |
+| CI 门禁现状 | ✅ GitHub 镜像 `yantongda/styleme` 已建立，`.github/workflows/quality-gate.yml`（analyze / red-line / test / build-web）**4/4 全绿**；debug APK job 因免费 runner 原生库编译超时移除，出包由本机校验；Gitee 主仓需另开 Gitee Go |
 | 最新 AAB | `build/app/outputs/bundle/release/app-release.aab` 已按当前 HEAD 重建（2026-12-26 22:47，131,573,246 B = 125.48 MiB，sha256 `4447DC01…B5`，versionCode 3 / versionName 1.1.2）；Play 上传仍受 B8 阻塞；国内渠道见 `docs/domestic_store_submission.md` |
 | 待用户确认 | 装 r10 后**清数据重测**文字发送：衣橱空应显示「衣橱还空着」字幕，衣橱非空应先显示「好的，正在为你搭配…」再出结果 |
 
