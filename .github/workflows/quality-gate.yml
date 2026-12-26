@@ -127,6 +127,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     needs: [analyze]
+    env:
+      # 免费 runner 内存有限：限制 Gradle JVM 与并行构建数，避免原生库编译时被 OOM 杀掉。
+      GRADLE_OPTS: '-Dorg.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=768m -Dorg.gradle.workers.max=2'
+      CMAKE_BUILD_PARALLEL_LEVEL: '2'
     steps:
       - uses: actions/checkout@v4
 
