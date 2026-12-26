@@ -14,6 +14,7 @@
 | 测试报告与未覆盖项 | `docs/test_report.md` |
 | 真机验收步骤（P5 卡点） | `docs/device_acceptance_guide.md` |
 | 发布阻塞清单与轨道策略 | `docs/release_blockers.md` |
+| 国内商店上架材料清单 | `docs/domestic_store_submission.md` |
 | 打包发布构建指南 | `docs/build_release_guide.md` |
 | 模型镜像与下载可靠性 | `docs/model_mirror.md` |
 | UI 极简体系 | `docs/ui_polish_summary.md` |
