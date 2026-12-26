@@ -8,7 +8,7 @@
 #   1) analyze   —— 静态分析，0 error 才算通过（当前基线 21 issues 全为 info/warning）
 #   2) red-line  —— 离线红线专项。这是项目的隐私红线，必须独立 gate：
 #                   一旦有人引入网络调用，job 立刻变红，而不是等到发版。
-#   3) test      —— 全量单元测试（基线 841 通过 / 5 跳过 / 0 失败）
+#   3) test      —— 全量单元测试（基线 847 通过 / 5 跳过 / 0 失败）
 #
 #   4) apk       —— debug APK 构建，验证「代码真的能编译进产物」。
 #                   用 debug 而非 release：release 需要 upload-key.jks 与
@@ -111,7 +111,7 @@ jobs:
         run: flutter pub get
 
       # 排除需要真实设备/模拟器的集成测试；单元与 widget 测试全部执行。
-      # 基线：841 通过 / 5 跳过 / 0 失败。
+      # 基线：847 通过 / 5 跳过 / 0 失败。
       - name: Run tests
         run: flutter test --no-pub
 

@@ -241,8 +241,8 @@ python tool/verify_download.bat
 | HEAD | `649b26d`（2026-10-01）`fix(voice): 文字输入「无法发出」——LLM 推理超时 + 发送即时反馈 + 输入框自动聚焦` |
 | Git | `master` 工作区干净；领先 `origin/master` **16 个提交**未推送；远端 `https://gitee.com/yan-tongda/style-me.git` |
 | 静态分析 | `flutter analyze --no-pub`：**0 error / 1 warning / 20 info**（21 issues，与 CI 注释基线一致） |
-| 全量测试 | `flutter test --no-pub`：**841 通过 / 5 跳过 / 0 失败，exit 0**（2026-12-26，日志 `build/verify_full18.log`） |
-| 最新侧载包 | `build/apk_fixed/StyleMe-1.1.2-universal-r15.apk`（2026-12-26，158.70 MB，`verify_apk.py` PASS，sha256 `36B02A16…C5`） |
+| 全量测试 | `flutter test --no-pub`：**847 通过 / 5 跳过 / 0 失败，exit 0**（2026-12-26，日志 `build/verify_full20.log`） |
+| 最新侧载包 | `build/apk_fixed/StyleMe-1.1.2-universal-r17.apk`（2026-12-26，158.70 MB，`verify_apk.py` PASS，sha256 `D10516EE…89`） |
 | 新主链路验收清单 | `docs/device_acceptance_v2.md`（端侧对话 + 拍照建档 + 小数字 + 明细页） |
 | 穷尽拓扑 | `docs/topology.md`（190 节点 / 484 条内部依赖边） |
 | 最新 AAB | `build/app/outputs/bundle/release/app-release.aab` 已按 HEAD `649b26d` 重建（2026-12-25 21:35，131,280,634 B = 125.20 MiB，sha256 `F3864AECE67ABEEC...`）；B8 仍待用户手动上传 |

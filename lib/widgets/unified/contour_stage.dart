@@ -740,9 +740,12 @@ class _ContourStageState extends State<ContourStage> {
     final left = anchor.side == 'left'
         ? anchor.dx * w
         : anchor.dx * w - cardWidth;
+    // SlotCard 高度 = 图片(0.76*width) + 内边距与标签(~36)；底部留出 4px 安全距。
+    final cardHeight = cardWidth * 0.76 + 40;
+    final top = (anchor.dy * h).clamp(0.0, (h - cardHeight - 4).clamp(0.0, h));
     return Positioned(
       left: left.clamp(0.0, (w - cardWidth).clamp(0.0, w)),
-      top: anchor.dy * h,
+      top: top,
       child: SlotCard(
         slot: slot,
         option: widget.controller.optionOf(slot),
