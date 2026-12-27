@@ -11,7 +11,9 @@
     "forbidden": "无模特/无文字/无水印/无Logo/无仿款标识"
   },
   "master_prompt": "【固定·不改】极简电商图鉴单品平铺，俯拍90°，纯色浅灰白背景 #F7F7F5，柔和漫射窗光，极淡底部投影，居中留白15%，1:1，高清，无模特/无文字/无水印/无Logo/无仿款标识｜【风格段】{style}｜【主体段】{subject}",
-  "detail_suffix": "｜右下角同材质局部微距特写：面料纹理、车线、五金、扣眼",
+  "detail_suffix": "｜超近距微距特写，只见局部，不出现整件单品（面料纹理、车线、五金、扣眼）",
+  "generation_model": "high_aes_general_v50_flash",
+  "generation_note": "Seedream 5.5 返回 credit miss role；Seedream 5.0 Flash 可用，3 积分/张。即梦平台自动打「AI生成」水印（合规要求，保留不裁切）。",
   "tag_groups": ["风格", "品类", "材质", "版型", "工艺", "色系", "搭配", "场景"],
   "categories": ["上衣", "下装", "外套", "鞋", "包"],
   "styles": [

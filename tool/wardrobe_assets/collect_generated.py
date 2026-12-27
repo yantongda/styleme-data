@@ -14,10 +14,18 @@ import glob
 import json
 import os
 import shutil
+from PIL import Image
 
 ROOT = r"D:\StyleMe"
 ASSETS = os.path.join(ROOT, "wardrobe_assets")
 EXTS = ("*.png", "*.jpg", "*.jpeg", "*.webp")
+
+
+def _save_as_png(src, dst):
+    """即梦返回的是 JPEG 字节却以 .png 命名；统一转为真 PNG 落盘。"""
+    with Image.open(src) as im:
+        im.convert("RGB").save(dst, "PNG")
+    os.remove(src)
 
 
 def main():
@@ -48,8 +56,8 @@ def main():
         r = rows[i]
         cdir = os.path.dirname(r["主图路径"])
         os.makedirs(cdir, exist_ok=True)
-        shutil.move(cands[2 * i], r["主图路径"])
-        shutil.move(cands[2 * i + 1], r["特写路径"])
+        _save_as_png(cands[2 * i], r["主图路径"])
+        _save_as_png(cands[2 * i + 1], r["特写路径"])
         r["状态"] = "已生成"
         print("%s -> %s + detail" % (r["编号"], os.path.basename(r["主图路径"])))
 
