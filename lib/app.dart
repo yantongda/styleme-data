@@ -224,9 +224,10 @@ class StyleMeApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const Color seed = Color(0xFF6D5BD0);
+    // 全站统一暖色系：暖米底 + 陶土橙主色（与设计稿 v3 / 镜端 v1 一致）。
+    const Color seed = Color(0xFFC96A45);
 
-    // 极简风格基座：主色单一（seed 紫）、装饰收敛（无阴影/tint）、
+    // 极简风格基座：主色单一（陶土橙）、装饰收敛（无阴影/tint）、
     // 状态靠主色与字重区分（focus 描边、选中填充），层级靠留白不靠线框。
     ThemeData baseTheme(Brightness brightness) {
       final ColorScheme scheme = ColorScheme.fromSeed(
@@ -236,6 +237,9 @@ class StyleMeApp extends StatelessWidget {
       return ThemeData(
         useMaterial3: true,
         colorScheme: scheme,
+        scaffoldBackgroundColor: brightness == Brightness.light
+            ? const Color(0xFFFAF6F0)
+            : const Color(0xFF24211E),
         // 触控目标兜底：Material 按钮的高度默认只有 40dp（低于 48dp 基线）。
         // 这里统一把**高度**提到 48dp，宽度交给父约束与文案，
         // 使全站所有 Button（含尚未切到 AppButton 的存量调用点）都满足

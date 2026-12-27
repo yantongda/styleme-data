@@ -30,56 +30,61 @@ class _SilhouettePainter extends CustomPainter {
     final line = Paint()
       ..color = stroke
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6;
+      ..strokeWidth = 1.8
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
     final w = size.width;
     final h = size.height;
     final cx = w / 2;
 
-    // 头 / 颈
+    // 头 / 颈（柔和椭圆 + 圆角颈）
     canvas.drawOval(
-      Rect.fromLTWH(cx - w * 0.17, h * 0.02, w * 0.34, h * 0.115),
+      Rect.fromLTWH(cx - w * 0.155, h * 0.025, w * 0.31, h * 0.108),
       paint..style = PaintingStyle.fill,
     );
     canvas.drawOval(
-      Rect.fromLTWH(cx - w * 0.17, h * 0.02, w * 0.34, h * 0.115),
+      Rect.fromLTWH(cx - w * 0.155, h * 0.025, w * 0.31, h * 0.108),
       line,
     );
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-        Rect.fromLTWH(cx - w * 0.07, h * 0.13, w * 0.14, h * 0.06),
-        const Radius.circular(6),
+        Rect.fromLTWH(cx - w * 0.062, h * 0.125, w * 0.124, h * 0.058),
+        const Radius.circular(8),
       ),
       paint,
     );
-    // 躯干
+    // 躯干（肩线用二次贝塞尔过渡，腰身自然收窄）
     final torso = Path()
-      ..moveTo(cx - w * 0.27, h * 0.20)
-      ..lineTo(cx - w * 0.19, h * 0.185)
-      ..lineTo(cx + w * 0.19, h * 0.185)
-      ..lineTo(cx + w * 0.27, h * 0.20)
-      ..lineTo(cx + w * 0.22, h * 0.55)
-      ..lineTo(cx - w * 0.22, h * 0.55)
+      ..moveTo(cx - w * 0.28, h * 0.205)
+      ..quadraticBezierTo(cx - w * 0.24, h * 0.178, cx - w * 0.16, h * 0.18)
+      ..lineTo(cx + w * 0.16, h * 0.18)
+      ..quadraticBezierTo(cx + w * 0.24, h * 0.178, cx + w * 0.28, h * 0.205)
+      ..quadraticBezierTo(cx + w * 0.245, h * 0.37, cx + w * 0.205, h * 0.555)
+      ..lineTo(cx - w * 0.205, h * 0.555)
+      ..quadraticBezierTo(cx - w * 0.245, h * 0.37, cx - w * 0.28, h * 0.205)
       ..close();
     canvas.drawPath(torso, paint);
     canvas.drawPath(torso, line);
-    // 双臂
+    // 双臂（圆润肩与手腕）
     for (final dir in [-1.0, 1.0]) {
       final arm = Path()
-        ..moveTo(cx + dir * w * 0.27, h * 0.20)
-        ..lineTo(cx + dir * w * 0.36, h * 0.23)
-        ..lineTo(cx + dir * w * 0.33, h * 0.54)
-        ..lineTo(cx + dir * w * 0.25, h * 0.53)
+        ..moveTo(cx + dir * w * 0.275, h * 0.205)
+        ..quadraticBezierTo(cx + dir * w * 0.36, h * 0.215, cx + dir * w * 0.365, h * 0.27)
+        ..quadraticBezierTo(cx + dir * w * 0.355, h * 0.42, cx + dir * w * 0.33, h * 0.535)
+        ..quadraticBezierTo(cx + dir * w * 0.29, h * 0.555, cx + dir * w * 0.255, h * 0.525)
+        ..quadraticBezierTo(cx + dir * w * 0.265, h * 0.36, cx + dir * w * 0.275, h * 0.205)
         ..close();
       canvas.drawPath(arm, paint);
       canvas.drawPath(arm, line);
     }
-    // 双腿
+    // 双腿（自然收至脚踝）
     for (final dir in [-1.0, 1.0]) {
       final leg = Path()
-        ..moveTo(cx + dir * w * 0.02, h * 0.55)
-        ..lineTo(cx + dir * w * 0.20, h * 0.55)
-        ..lineTo(cx + dir * w * 0.175, h * 0.94)
-        ..lineTo(cx + dir * w * 0.05, h * 0.94)
+        ..moveTo(cx + dir * w * 0.018, h * 0.55)
+        ..lineTo(cx + dir * w * 0.195, h * 0.55)
+        ..quadraticBezierTo(cx + dir * w * 0.18, h * 0.76, cx + dir * w * 0.165, h * 0.925)
+        ..lineTo(cx + dir * w * 0.055, h * 0.925)
+        ..quadraticBezierTo(cx + dir * w * 0.045, h * 0.74, cx + dir * w * 0.018, h * 0.55)
         ..close();
       canvas.drawPath(leg, paint);
       canvas.drawPath(leg, line);
@@ -89,12 +94,12 @@ class _SilhouettePainter extends CustomPainter {
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           Rect.fromLTWH(
-            dir < 0 ? cx - w * 0.19 : cx + w * 0.04,
-            h * 0.93,
-            w * 0.15,
-            h * 0.035,
+            dir < 0 ? cx - w * 0.18 : cx + w * 0.045,
+            h * 0.92,
+            w * 0.135,
+            h * 0.04,
           ),
-          const Radius.circular(6),
+          const Radius.circular(8),
         ),
         paint,
       );
@@ -169,18 +174,18 @@ class SlotCard extends StatelessWidget {
                     right: 4,
                     top: 4,
                     child: Container(
-                      constraints: const BoxConstraints(minWidth: 24, minHeight: 22),
+                      constraints: const BoxConstraints(minWidth: 26, minHeight: 24),
                       padding: const EdgeInsets.symmetric(horizontal: 6),
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: const Color(0xFFC96A45),
-                        borderRadius: BorderRadius.circular(11),
+                        borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
                         '${option.countInWardrobe}',
                         style: const TextStyle(
                           color: Colors.white,
-                          fontSize: 12,
+                          fontSize: 14,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -194,7 +199,7 @@ class SlotCard extends StatelessWidget {
                   option.label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
                 ),
               ),
             ],
@@ -411,9 +416,23 @@ class _ContourStageState extends State<ContourStage> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text('这一身明细', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text('这一身明细', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
+                    ),
+                    IconButton(
+                      onPressed: () => setState(() => _speakEnabled = !_speakEnabled),
+                      tooltip: _speakEnabled ? '关闭语音播报' : '开启语音播报',
+                      icon: Icon(
+                        _speakEnabled ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+                        color: const Color(0xFF6E655C),
+                      ),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 4),
-                const Text('由你自己定 · 数据只存在本机', style: TextStyle(fontSize: 13, color: Color(0xFF6E655C))),
+                const Text('由你自己定 · 数据只存在本机', style: TextStyle(fontSize: 14, color: Color(0xFF6E655C))),
                 const SizedBox(height: 14),
                 for (final slot in OutfitSlot.values) ...[
                   _DetailRow(slot: slot, option: c.optionOf(slot)),
@@ -430,7 +449,7 @@ class _ContourStageState extends State<ContourStage> {
                       side: const BorderSide(color: Color(0xFFE2D5C5)),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                     ),
-                    child: const Text('返回', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                    child: const Text('返回', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
                   ),
                 ),
               ],
@@ -484,17 +503,73 @@ class _ContourStageState extends State<ContourStage> {
     return AnimatedBuilder(
       animation: c,
       builder: (context, _) {
-        return Column(
+        return _buildBody(context, c, scheme, cardWidth, turns);
+      },
+    );
+  }
+
+  Widget _buildBody(
+    BuildContext context,
+    UnifiedOutfitController c,
+    ColorScheme scheme,
+    double cardWidth,
+    List<ChatTurn> turns,
+  ) {
+    final stage = LayoutBuilder(
+      builder: (context, constraints) {
+        final stageHeight = constraints.maxHeight;
+        // 宽屏时把陈列区限制在 560px 内居中，避免卡片离人形过远。
+        final stageWidth = widget.compact
+            ? constraints.maxWidth - 32
+            : math.min(constraints.maxWidth - 32, 560.0);
+        return Center(
+          child: Container(
+            width: stageWidth,
+            decoration: BoxDecoration(
+              color: widget.center == null ? const Color(0xFFF5EFE6) : Colors.black,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: const Color(0xFFEDE2D3)),
+            ),
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: widget.center ??
+                      Center(
+                        child: SizedBox(
+                          width: (stageWidth * 0.42).clamp(130.0, 220.0),
+                          height: stageHeight * 0.9,
+                          child: const CustomPaint(
+                            painter: _SilhouettePainter(
+                              fill: Color(0xFFDED4C6),
+                              stroke: Color(0xFFC3B5A2),
+                            ),
+                          ),
+                        ),
+                      ),
+                ),
+                for (final slot in OutfitSlot.values) ...[
+                  _buildCard(slot, stageWidth, stageHeight, cardWidth),
+                  if (_candidatesFor == slot)
+                    _buildCandidates(slot, stageWidth, stageHeight, cardWidth),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    final big = MediaQuery.textScalerOf(context).scale(14) > 1.6;
+    return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
               child: Row(
                 children: [
                   const Expanded(
                     child: Text(
                       '今天穿这套',
-                      style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700),
+                      style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700),
                     ),
                   ),
                   Container(
@@ -505,67 +580,13 @@ class _ContourStageState extends State<ContourStage> {
                     ),
                     child: Text(
                       '${c.tier.label} · 离线可用',
-                      style: const TextStyle(fontSize: 11, color: Color(0xFF6E655C)),
+                      style: const TextStyle(fontSize: 12, color: Color(0xFF6E655C)),
                     ),
-                  ),
-                  IconButton(
-                    onPressed: () => setState(() => _speakEnabled = !_speakEnabled),
-                    tooltip: _speakEnabled ? '关闭语音播报' : '开启语音播报',
-                    icon: Icon(
-                      _speakEnabled ? Icons.volume_up_rounded : Icons.volume_off_rounded,
-                      size: 20,
-                      color: const Color(0xFF6E655C),
-                    ),
-                    visualDensity: VisualDensity.compact,
                   ),
                 ],
               ),
             ),
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final stageHeight = constraints.maxHeight;
-                  // 宽屏时把陈列区限制在 560px 内居中，避免卡片离人形过远。
-                  final stageWidth = widget.compact
-                      ? constraints.maxWidth - 32
-                      : math.min(constraints.maxWidth - 32, 560.0);
-                  return Center(
-                    child: Container(
-                      width: stageWidth,
-                      decoration: BoxDecoration(
-                        color: widget.center == null ? const Color(0xFFF5EFE6) : Colors.black,
-                        borderRadius: BorderRadius.circular(22),
-                        border: Border.all(color: const Color(0xFFEDE2D3)),
-                      ),
-                      child: Stack(
-                        children: [
-                          Positioned.fill(
-                            child: widget.center ??
-                                Center(
-                                  child: SizedBox(
-                                    width: (stageWidth * 0.42).clamp(130.0, 220.0),
-                                    height: stageHeight * 0.9,
-                                    child: const CustomPaint(
-                                      painter: _SilhouettePainter(
-                                        fill: Color(0xFFDED4C6),
-                                        stroke: Color(0xFFC3B5A2),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                          ),
-                          for (final slot in OutfitSlot.values) ...[
-                            _buildCard(slot, stageWidth, stageHeight, cardWidth),
-                            if (_candidatesFor == slot)
-                              _buildCandidates(slot, stageWidth, stageHeight, cardWidth),
-                          ],
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
+            Expanded(child: stage),
             if (turns.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
@@ -586,7 +607,7 @@ class _ContourStageState extends State<ContourStage> {
                         child: Text(
                           t.text,
                           style: TextStyle(
-                            fontSize: 12,
+                            fontSize: 16,
                             color: mine ? Colors.white : const Color(0xFF2B2622),
                           ),
                         ),
@@ -596,7 +617,7 @@ class _ContourStageState extends State<ContourStage> {
                 ),
               ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+              padding: EdgeInsets.fromLTRB(16, big ? 2 : 8, 16, 2),
               child: Row(
                 children: [
                   Expanded(
@@ -607,9 +628,16 @@ class _ContourStageState extends State<ContourStage> {
                         hintText: _listening
                             ? (_partial.isEmpty ? '正在听…点一下结束' : _partial)
                             : '想怎么改？说一句就行…',
+                        hintStyle: const TextStyle(fontSize: 16),
                         filled: true,
                         fillColor: Colors.white,
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        suffixIcon: IconButton(
+                          onPressed: _toggleVoice,
+                          tooltip: _listening ? '停止聆听并发送' : '点一下说话',
+                          icon: Icon(_listening ? Icons.stop_rounded : Icons.mic_none_rounded),
+                          color: _listening ? const Color(0xFFC96A45) : const Color(0xFF6E655C),
+                        ),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(16),
                           borderSide: const BorderSide(color: Color(0xFFE5D8C6)),
@@ -621,41 +649,11 @@ class _ContourStageState extends State<ContourStage> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  SizedBox(
-                    height: 48,
-                    child: IconButton(
-                      onPressed: _toggleVoice,
-                      tooltip: _listening ? '停止聆听并发送' : '点一下说话',
-                      icon: Icon(_listening ? Icons.stop_rounded : Icons.mic_none_rounded),
-                      color: Colors.white,
-                      style: IconButton.styleFrom(
-                        backgroundColor: _listening
-                            ? const Color(0xFFC96A45)
-                            : const Color(0xFF2B2622),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                        minimumSize: const Size(48, 48),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  SizedBox(
-                    height: 48,
-                    child: FilledButton(
-                      onPressed: _send,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFFF1E9DE),
-                        foregroundColor: const Color(0xFF2B2622),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                      ),
-                      child: const Text('发送'),
-                    ),
-                  ),
                 ],
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
+              padding: EdgeInsets.fromLTRB(16, big ? 2 : 6, 16, 2),
               child: Row(
                 children: [
                   Expanded(
@@ -669,7 +667,7 @@ class _ContourStageState extends State<ContourStage> {
                           side: const BorderSide(color: Color(0xFFE2D5C5)),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                         ),
-                        child: const Text('换一套', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
+                        child: const Text('换一套', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
                       ),
                     ),
                   ),
@@ -688,7 +686,7 @@ class _ContourStageState extends State<ContourStage> {
                           backgroundColor: const Color(0xFFC96A45),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                         ),
-                        child: const Text('就穿这套', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+                        child: const Text('就穿这套', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
                       ),
                     ),
                   ),
@@ -696,20 +694,21 @@ class _ContourStageState extends State<ContourStage> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.only(bottom: 10, left: 16, right: 16),
+              padding: EdgeInsets.only(bottom: big ? 0 : 8, left: 16, right: 16),
               child: Row(
                 children: [
-                  Expanded(
-                    child: Text(
-                      '这套有 ${c.ownedCategoryCount}/${OutfitSlot.values.length} 个品类你至少有一件',
-                      style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                  if (!big)
+                    Expanded(
+                      child: Text(
+                        '这套有 ${c.ownedCategoryCount}/${OutfitSlot.values.length} 个品类你至少有一件',
+                        style: TextStyle(fontSize: 14, color: scheme.onSurfaceVariant),
+                      ),
                     ),
-                  ),
                   if (widget.onCapture != null)
                     TextButton.icon(
                       onPressed: widget.onCapture,
                       icon: const Icon(Icons.add_a_photo_outlined, size: 16),
-                      label: const Text('拍一张加入'),
+                      label: const Text('拍一张加入', style: TextStyle(fontSize: 16)),
                       style: TextButton.styleFrom(
                         foregroundColor: const Color(0xFFC96A45),
                         padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -724,15 +723,13 @@ class _ContourStageState extends State<ContourStage> {
                         padding: const EdgeInsets.symmetric(horizontal: 8),
                         minimumSize: const Size(0, 36),
                       ),
-                      child: const Text('更多'),
+                      child: const Text('更多', style: TextStyle(fontSize: 16)),
                     ),
                 ],
               ),
             ),
           ],
         );
-      },
-    );
   }
 
   Widget _buildCard(OutfitSlot slot, double w, double h, double cardWidth) {
@@ -741,7 +738,7 @@ class _ContourStageState extends State<ContourStage> {
         ? anchor.dx * w
         : anchor.dx * w - cardWidth;
     // SlotCard 高度 = 图片(0.76*width) + 内边距与标签(~36)；底部留出 4px 安全距。
-    final cardHeight = cardWidth * 0.76 + 40;
+    final cardHeight = cardWidth * 0.76 + 46;
     final top = (anchor.dy * h).clamp(0.0, (h - cardHeight - 4).clamp(0.0, h));
     return Positioned(
       left: left.clamp(0.0, (w - cardWidth).clamp(0.0, w)),
@@ -794,7 +791,7 @@ class _ContourStageState extends State<ContourStage> {
                     children: [
                       _OptionArt(option: options[i], size: 46),
                       Text('${options[i].countInWardrobe} 件',
-                          style: const TextStyle(fontSize: 10, color: Color(0xFF6E655C))),
+                          style: const TextStyle(fontSize: 12, color: Color(0xFF6E655C))),
                     ],
                   ),
                 ),
@@ -831,9 +828,9 @@ class _DetailRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(option.label, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                Text(option.label, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
                 Text('${slot.label} · 衣柜 · 洗护与位置见明细',
-                    style: const TextStyle(fontSize: 12, color: Color(0xFF6E655C))),
+                    style: const TextStyle(fontSize: 14, color: Color(0xFF6E655C))),
               ],
             ),
           ),
@@ -844,7 +841,7 @@ class _DetailRow extends StatelessWidget {
               borderRadius: BorderRadius.circular(12),
             ),
             child: Text('${option.countInWardrobe} 件',
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFFC96A45))),
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Color(0xFFC96A45))),
           ),
         ],
       ),
