@@ -114,7 +114,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('0 件'), findsWidgets);
 
-    await tester.tap(find.text('0 件').last);
+    await tester.tap(find.text('0 件').first);
     await tester.pumpAndSettle();
     expect(controller.state.indexOf(OutfitSlot.hat), 2);
     expect(controller.state.indexOf(OutfitSlot.top), 0);

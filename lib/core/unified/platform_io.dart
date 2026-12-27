@@ -107,11 +107,18 @@ class SqliteWardrobeCountSource implements WardrobeCountSource {
 
   /// 现有分类码 -> 共享部位。
   static OutfitSlot? slotOf(String category, String subcategory, String name) {
-    if (category == 'top' || category == 'outer') return OutfitSlot.top;
+    if (category == 'outer') return OutfitSlot.outer;
+    if (category == 'top') return OutfitSlot.top;
     if (category == 'bottom') return OutfitSlot.bottom;
     if (category == 'shoes') return OutfitSlot.shoes;
     if (category == 'accessory') {
       if (subcategory.contains('帽') || name.contains('帽')) return OutfitSlot.hat;
+      if (subcategory.contains('包') ||
+          name.contains('包') ||
+          subcategory.contains('袋') ||
+          name.contains('袋')) {
+        return OutfitSlot.bag;
+      }
       return OutfitSlot.jewel;
     }
     return null;
@@ -220,6 +227,45 @@ class IoPlatformPort implements UnifiedPlatformPort {
     } catch (_) {
       // 存储未就绪时静默降级，不阻断拍照反馈。
     }
+  }
+
+  @override
+  Future<Map<String, dynamic>> tagCounts() async {
+    final byStyle = <String, int>{};
+    final byCategory = <String, int>{};
+    final byColor = <String, int>{};
+    int total = 0;
+    try {
+      final db = await DatabaseHelper.instance.database;
+      final rows = await db.query(
+        'wardrobe_items',
+        columns: ['style', 'category', 'color', 'is_active'],
+        where: 'is_active = 1',
+      );
+      const categories = {
+        'top': '上衣', 'bottom': '下装', 'outer': '外套',
+        'shoes': '鞋', 'bag': '包', 'accessory': '配饰',
+      };
+      for (final row in rows) {
+        total++;
+        final style = (row['style'] as String?)?.trim();
+        if (style != null && style.isNotEmpty) {
+          byStyle[style] = (byStyle[style] ?? 0) + 1;
+        }
+        final cat = categories[row['category']];
+        if (cat != null) byCategory[cat] = (byCategory[cat] ?? 0) + 1;
+        final color = (row['color'] as String?)?.trim();
+        if (color != null && color.isNotEmpty) {
+          byColor[color] = (byColor[color] ?? 0) + 1;
+        }
+      }
+    } catch (_) {}
+    return {
+      'total': total,
+      'by_style': byStyle,
+      'by_category': byCategory,
+      'by_color': byColor,
+    };
   }
 }
 

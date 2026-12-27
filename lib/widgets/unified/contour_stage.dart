@@ -522,6 +522,10 @@ class _ContourStageState extends State<ContourStage> {
         final stageWidth = widget.compact
             ? constraints.maxWidth - 32
             : math.min(constraints.maxWidth - 32, 560.0);
+        // 7 部位同侧最多 4 张：按可用高度自适应卡片宽度，避免小屏重叠或压到对话条。
+        const maxPerSide = 4;
+        final adaptiveWidth = ((stageHeight / maxPerSide - 46) / 0.76)
+            .clamp(66.0, widget.compact ? 96.0 : 124.0);
         return Center(
           child: Container(
             width: stageWidth,
@@ -548,9 +552,9 @@ class _ContourStageState extends State<ContourStage> {
                       ),
                 ),
                 for (final slot in OutfitSlot.values) ...[
-                  _buildCard(slot, stageWidth, stageHeight, cardWidth),
+                  _buildCard(slot, stageWidth, stageHeight, adaptiveWidth),
                   if (_candidatesFor == slot)
-                    _buildCandidates(slot, stageWidth, stageHeight, cardWidth),
+                    _buildCandidates(slot, stageWidth, stageHeight, adaptiveWidth),
                 ],
               ],
             ),
@@ -734,12 +738,10 @@ class _ContourStageState extends State<ContourStage> {
 
   Widget _buildCard(OutfitSlot slot, double w, double h, double cardWidth) {
     final anchor = SlotAnchor.anchors[slot]!;
+    final top = _cardTop(slot, h, cardWidth);
     final left = anchor.side == 'left'
         ? anchor.dx * w
         : anchor.dx * w - cardWidth;
-    // SlotCard 高度 = 图片(0.76*width) + 内边距与标签(~36)；底部留出 4px 安全距。
-    final cardHeight = cardWidth * 0.76 + 46;
-    final top = (anchor.dy * h).clamp(0.0, (h - cardHeight - 4).clamp(0.0, h));
     return Positioned(
       left: left.clamp(0.0, (w - cardWidth).clamp(0.0, w)),
       top: top,
@@ -755,6 +757,17 @@ class _ContourStageState extends State<ContourStage> {
     );
   }
 
+  double _cardTop(OutfitSlot slot, double h, double cardWidth) {
+    final anchor = SlotAnchor.anchors[slot]!;
+    final cardHeight = cardWidth * 0.76 + 46;
+    final sameSide = OutfitSlot.values
+        .where((s) => SlotAnchor.anchors[s]!.side == anchor.side)
+        .toList();
+    final idx = sameSide.indexOf(slot).clamp(0, sameSide.length - 1);
+    final span = math.max(0.0, h - cardHeight - 4);
+    return sameSide.length <= 1 ? 0.0 : span * idx / (sameSide.length - 1);
+  }
+
   Widget _buildCandidates(OutfitSlot slot, double w, double h, double cardWidth) {
     final anchor = SlotAnchor.anchors[slot]!;
     final panelWidth = cardWidth + 24;
@@ -764,7 +777,7 @@ class _ContourStageState extends State<ContourStage> {
     final options = widget.controller.catalog[slot]!.options;
     return Positioned(
       left: left,
-      top: (anchor.dy * h + 8).clamp(0.0, (h - 110).clamp(0.0, h)),
+      top: _cardTop(slot, h, cardWidth),
       child: Container(
         padding: const EdgeInsets.all(6),
         decoration: BoxDecoration(
@@ -780,7 +793,7 @@ class _ContourStageState extends State<ContourStage> {
           children: [
             for (var i = 0; i < options.length; i++)
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 3),
+                padding: const EdgeInsets.symmetric(horizontal: 2),
                 child: GestureDetector(
                   onTap: () {
                     widget.controller.selectOption(slot, i);
@@ -789,7 +802,7 @@ class _ContourStageState extends State<ContourStage> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      _OptionArt(option: options[i], size: 46),
+                      _OptionArt(option: options[i], size: 30),
                       Text('${options[i].countInWardrobe} 件',
                           style: const TextStyle(fontSize: 12, color: Color(0xFF6E655C))),
                     ],

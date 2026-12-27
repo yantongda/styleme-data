@@ -27,6 +27,12 @@ final unifiedTierProvider = FutureProvider<InferenceTier>((ref) async {
   return caps.selectTier();
 });
 
+/// 按标签分组的衣橱件数（风格 / 品类 / 色系），供图鉴页显示。
+final unifiedTagCountsProvider = FutureProvider<Map<String, dynamic>>((ref) async {
+  await ref.watch(unifiedBootstrapProvider.future);
+  return ref.watch(unifiedPlatformProvider).tagCounts();
+});
+
 /// 平台能力探测 + 真实衣橱目录/状态装载。
 final unifiedBootstrapProvider = FutureProvider<void>((ref) async {
   final controller = ref.watch(unifiedControllerProvider);

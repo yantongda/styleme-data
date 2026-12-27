@@ -32,6 +32,14 @@ class _InstantPort implements UnifiedPlatformPort {
 
   @override
   Future<void> saveWardrobeItem(WardrobeDraft draft) async {}
+
+  @override
+  Future<Map<String, dynamic>> tagCounts() async => const {
+        'total': 0,
+        'by_style': {},
+        'by_category': {},
+        'by_color': {},
+      };
 }
 
 void main() {

@@ -38,10 +38,11 @@ void main() {
 
   test('真实衣橱分类码映射到共享部位', () {
     expect(SqliteWardrobeCountSource.slotOf('top', '', ''), OutfitSlot.top);
-    expect(SqliteWardrobeCountSource.slotOf('outer', '', ''), OutfitSlot.top);
+    expect(SqliteWardrobeCountSource.slotOf('outer', '', ''), OutfitSlot.outer);
     expect(SqliteWardrobeCountSource.slotOf('bottom', '', ''), OutfitSlot.bottom);
     expect(SqliteWardrobeCountSource.slotOf('shoes', '', ''), OutfitSlot.shoes);
     expect(SqliteWardrobeCountSource.slotOf('accessory', '帽子', ''), OutfitSlot.hat);
+    expect(SqliteWardrobeCountSource.slotOf('accessory', '托特包', ''), OutfitSlot.bag);
     expect(SqliteWardrobeCountSource.slotOf('accessory', '项链', ''), OutfitSlot.jewel);
     expect(SqliteWardrobeCountSource.slotOf('unknown', '', ''), isNull);
   });

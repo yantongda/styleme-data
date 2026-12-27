@@ -67,10 +67,13 @@ class WebWardrobeStore {
     final counts = {for (final s in OutfitSlot.values) s: 0};
     for (final item in items) {
       final slot = switch (item.category) {
-        'top' || 'outer' => OutfitSlot.top,
+        'outer' => OutfitSlot.outer,
+        'top' => OutfitSlot.top,
         'bottom' => OutfitSlot.bottom,
         'shoes' => OutfitSlot.shoes,
-        'accessory' => OutfitSlot.jewel,
+        'bag' => OutfitSlot.bag,
+        'accessory' => item.name.contains('包') || item.name.contains('袋')
+            ? OutfitSlot.bag : OutfitSlot.jewel,
         _ => null,
       };
       if (slot != null) counts[slot] = (counts[slot] ?? 0) + 1;
@@ -178,6 +181,27 @@ class WebPlatformPort implements UnifiedPlatformPort {
   @override
   Future<void> saveWardrobeItem(WardrobeDraft draft) async {
     store.add(draft);
+  }
+
+  @override
+  Future<Map<String, dynamic>> tagCounts() async {
+    final byCategory = <String, int>{};
+    final byColor = <String, int>{};
+    const categories = {
+      'top': '上衣', 'bottom': '下装', 'outer': '外套',
+      'shoes': '鞋', 'bag': '包',
+    };
+    for (final item in store.items) {
+      final cat = categories[item.category];
+      if (cat != null) byCategory[cat] = (byCategory[cat] ?? 0) + 1;
+      byColor[item.color] = (byColor[item.color] ?? 0) + 1;
+    }
+    return {
+      'total': store.items.length,
+      'by_style': <String, int>{},
+      'by_category': byCategory,
+      'by_color': byColor,
+    };
   }
 }
 

@@ -70,6 +70,14 @@ abstract class UnifiedPlatformPort {
 
   /// 保存一件自动建档单品到本机衣橱。
   Future<void> saveWardrobeItem(WardrobeDraft draft);
+
+  /// 按标签分组统计本机衣橱件数（风格 / 品类 / 色系），供图鉴页显示。
+  Future<Map<String, dynamic>> tagCounts() async => const {
+        'total': 0,
+        'by_style': <String, int>{},
+        'by_category': <String, int>{},
+        'by_color': <String, int>{},
+      };
 }
 
 /// 当前平台的适配实现（条件导入解析）。

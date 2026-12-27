@@ -9,9 +9,11 @@ library;
 enum OutfitSlot {
   hat('帽子', 'hat'),
   jewel('首饰', 'jewel'),
+  outer('外套', 'outer'),
   top('上衣', 'top'),
   bottom('下装', 'bottom'),
-  shoes('鞋', 'shoes');
+  shoes('鞋', 'shoes'),
+  bag('包', 'bag');
 
   const OutfitSlot(this.label, this.code);
 
@@ -113,9 +115,12 @@ class SlotAnchor {
   static const Map<OutfitSlot, SlotAnchor> anchors = {
     OutfitSlot.hat: SlotAnchor(dx: 0.04, dy: 0.05, side: 'left'),
     OutfitSlot.jewel: SlotAnchor(dx: 0.96, dy: 0.16, side: 'right'),
+    // 7 部位：左 3 / 右 4，具体纵向位置由 ContourStage 按同侧均分，避免重叠。
+    OutfitSlot.outer: SlotAnchor(dx: 0.96, dy: 0.02, side: 'right'),
     OutfitSlot.top: SlotAnchor(dx: 0.03, dy: 0.28, side: 'left'),
     OutfitSlot.bottom: SlotAnchor(dx: 0.97, dy: 0.45, side: 'right'),
     OutfitSlot.shoes: SlotAnchor(dx: 0.04, dy: 0.76, side: 'left'),
+    OutfitSlot.bag: SlotAnchor(dx: 0.96, dy: 0.78, side: 'right'),
   };
 }
 
@@ -137,6 +142,14 @@ Map<OutfitSlot, SlotCandidates> defaultDemoCatalog() => {
           OutfitOption(label: '细金项链', countInWardrobe: 1, colorValue: 0xFFC9A24B, art: 'jewel'),
           OutfitOption(label: '珍珠耳钉', countInWardrobe: 2, colorValue: 0xFFE8E2D6, art: 'pearl'),
           OutfitOption(label: '暖橙丝巾', countInWardrobe: 3, colorValue: 0xFFC96A45, art: 'scarf'),
+        ],
+      ),
+      OutfitSlot.outer: const SlotCandidates(
+        slot: OutfitSlot.outer,
+        options: [
+          OutfitOption(label: '单排扣廓形西装外套', countInWardrobe: 1, colorValue: 0xFFBDB1A0, art: 'knit'),
+          OutfitOption(label: '压胶冲锋衣', countInWardrobe: 0, colorValue: 0xFF333436, art: 'knit'),
+          OutfitOption(label: '抓绒拼色马甲', countInWardrobe: 1, colorValue: 0xFF6F7A5E, art: 'knit'),
         ],
       ),
       OutfitSlot.top: const SlotCandidates(
@@ -161,6 +174,14 @@ Map<OutfitSlot, SlotCandidates> defaultDemoCatalog() => {
           OutfitOption(label: '棕乐福鞋', countInWardrobe: 2, colorValue: 0xFF8B5A3C, art: 'shoes'),
           OutfitOption(label: '米白平底鞋', countInWardrobe: 1, colorValue: 0xFFDDD3C3, art: 'shoes'),
           OutfitOption(label: '黑色短靴', countInWardrobe: 1, colorValue: 0xFF33302E, art: 'shoes'),
+        ],
+      ),
+      OutfitSlot.bag: const SlotCandidates(
+        slot: OutfitSlot.bag,
+        options: [
+          OutfitOption(label: '结构感托特包', countInWardrobe: 1, colorValue: 0xFFB9B2A6, art: 'bag'),
+          OutfitOption(label: '褶皱帆布手拎包', countInWardrobe: 1, colorValue: 0xFFF1E9DA, art: 'bag'),
+          OutfitOption(label: '复古皮革邮差包', countInWardrobe: 0, colorValue: 0xFF8B5A3C, art: 'bag'),
         ],
       ),
     };
