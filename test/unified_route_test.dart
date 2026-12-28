@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:styleme/app.dart';
 import 'package:styleme/core/unified/inference.dart';
 import 'package:styleme/core/unified/platform.dart';
+import 'package:styleme/core/unified/slot.dart';
 import 'package:styleme/core/unified/wardrobe_draft.dart';
 import 'package:styleme/providers/unified_provider.dart';
 import 'package:styleme/screens/unified_today_screen.dart';
@@ -40,6 +41,9 @@ class _InstantPort implements UnifiedPlatformPort {
         'by_category': {},
         'by_color': {},
       };
+
+  @override
+  Future<List<WardrobeEntry>> entriesForSlot(OutfitSlot slot) async => const [];
 }
 
 void main() {

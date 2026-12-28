@@ -203,6 +203,36 @@ class WebPlatformPort implements UnifiedPlatformPort {
       'by_color': byColor,
     };
   }
+
+  @override
+  Future<List<WardrobeEntry>> entriesForSlot(OutfitSlot slot) async {
+    final out = <WardrobeEntry>[];
+    for (var i = 0; i < store.items.length; i++) {
+      final item = store.items[i];
+      final found = switch (item.category) {
+        'outer' => OutfitSlot.outer,
+        'top' => OutfitSlot.top,
+        'bottom' => OutfitSlot.bottom,
+        'shoes' => OutfitSlot.shoes,
+        'bag' => OutfitSlot.bag,
+        'accessory' => item.name.contains('包') || item.name.contains('袋')
+            ? OutfitSlot.bag : OutfitSlot.jewel,
+        _ => null,
+      };
+      if (found == slot) {
+        out.add(WardrobeEntry(
+          id: 'web-$i',
+          name: item.name,
+          color: item.color,
+          room: '',
+          furniture: '',
+          zone: '',
+          layer: '',
+        ));
+      }
+    }
+    return out;
+  }
 }
 
 UnifiedPlatformPort createPlatformPort() => WebPlatformPort();

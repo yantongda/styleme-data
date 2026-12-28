@@ -78,9 +78,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('这一身明细'), findsOneWidget);
     expect(find.text('按你点头定下的这一身'), findsOneWidget);
-    // 明细页「换一件」回到陈列页并展开该格候选
+    // 明细页就地「换一件」：展开候选 → 点一个 → 该行立即更新，仍留在明细页
     await tester.tap(find.text('换一件').first);
     await tester.pumpAndSettle();
-    expect(find.text('这一身明细'), findsNothing);
+    expect(find.text('收起'), findsOneWidget);
+    await tester.tap(find.text('浅灰针织帽'));
+    await tester.pumpAndSettle();
+    expect(find.text('这一身明细'), findsOneWidget);
+    expect(find.textContaining('浅灰针织帽'), findsWidgets);
   });
 }

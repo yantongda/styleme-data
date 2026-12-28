@@ -14,7 +14,9 @@ import '../../core/unified/controller.dart';
 import '../../core/unified/slot.dart';
 import '../../core/unified/voice_input.dart';
 import '../../core/unified/voice_output.dart';
+import '../../core/unified/platform.dart';
 import '../../screens/unified_outfit_detail_screen.dart';
+import 'wardrobe_entries_sheet.dart';
 
 /// 中心区域绘制器：立裁人台风格的柔光无脸人形，仅作视觉锚点，不遮挡。
 ///
@@ -175,6 +177,7 @@ class SlotCard extends StatelessWidget {
     required this.highlighted,
     required this.width,
     this.onTap,
+    this.onBadgeTap,
   });
 
   final OutfitOption option;
@@ -182,89 +185,102 @@ class SlotCard extends StatelessWidget {
   final bool highlighted;
   final double width;
   final VoidCallback? onTap;
+  final VoidCallback? onBadgeTap;
 
   @override
   Widget build(BuildContext context) {
     final picHeight = width * 0.76;
-    return Semantics(
-      button: true,
-      label: '${slot.label} ${option.label}，衣橱里有 ${option.countInWardrobe} 件，点一下只换这一件',
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          width: width,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: highlighted ? const Color(0xFFC96A45) : const Color(0xFFE8E6E1),
-              width: highlighted ? 2 : 1,
-            ),
-            boxShadow: highlighted
-                ? const [BoxShadow(color: Color(0x22C96A45), blurRadius: 10, offset: Offset(0, 3))]
-                : null,
-          ),
-          padding: const EdgeInsets.all(4),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Stack(
-                children: [
-                  Container(
-                    height: picHeight,
-                    width: double.infinity,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFF7F7F5),
-                      borderRadius: BorderRadius.all(Radius.circular(10)),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    alignment: Alignment.center,
-                    child: option.assetPath != null
-                        ? Image.asset(
-                            option.assetPath!,
-                            width: picHeight,
-                            height: picHeight,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) =>
-                                _OptionArt(option: option, size: picHeight * 0.8),
-                          )
-                        : _OptionArt(option: option, size: picHeight * 0.8),
-                  ),
-                  Positioned(
-                    right: 4,
-                    top: 4,
-                    child: Container(
-                      constraints: const BoxConstraints(minWidth: 22, minHeight: 20),
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFC96A45),
-                        borderRadius: BorderRadius.circular(10),
+    // 图片区与小数字徽章是并列的两个点击区域（不嵌套），避免手势与语义互相吞并。
+    return Container(
+      width: width,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: highlighted ? const Color(0xFFC96A45) : const Color(0xFFE8E6E1),
+          width: highlighted ? 2 : 1,
+        ),
+        boxShadow: highlighted
+            ? const [BoxShadow(color: Color(0x22C96A45), blurRadius: 10, offset: Offset(0, 3))]
+            : null,
+      ),
+      padding: const EdgeInsets.all(4),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            height: picHeight,
+            width: double.infinity,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: Semantics(
+                    button: true,
+                    label: '${slot.label} ${option.label}，点一下按流行换这一件',
+                    child: GestureDetector(
+                      onTap: onTap,
+                      child: Container(
+                        decoration: const BoxDecoration(
+                          color: Color(0xFFF7F7F5),
+                          borderRadius: BorderRadius.all(Radius.circular(10)),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        alignment: Alignment.center,
+                        child: option.assetPath != null
+                            ? Image.asset(
+                                option.assetPath!,
+                                width: picHeight,
+                                height: picHeight,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) =>
+                                    _OptionArt(option: option, size: picHeight * 0.8),
+                              )
+                            : _OptionArt(option: option, size: picHeight * 0.8),
                       ),
-                      child: Text(
-                        '${option.countInWardrobe}',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                Positioned(
+                  right: 4,
+                  top: 4,
+                  child: Semantics(
+                    button: true,
+                    label: '衣橱里有 ${option.countInWardrobe} 件 ${slot.label}，点开看具体哪几件和放在哪',
+                    child: GestureDetector(
+                      onTap: onBadgeTap,
+                      child: Container(
+                        constraints: const BoxConstraints(minWidth: 22, minHeight: 20),
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFC96A45),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          '${option.countInWardrobe}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ],
-              ),
-              Padding(
-                padding: const EdgeInsets.only(top: 4, bottom: 1),
-                child: Text(
-                  option.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 1),
+            child: Text(
+              option.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -532,6 +548,12 @@ class _ContourStageState extends State<ContourStage> {
     }
   }
 
+  Future<void> _openWardrobeEntries(OutfitSlot slot) async {
+    final entries = await unifiedPlatform.entriesForSlot(slot);
+    if (!mounted) return;
+    await showWardrobeEntriesSheet(context: context, slot: slot, entries: entries);
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
@@ -776,6 +798,7 @@ class _ContourStageState extends State<ContourStage> {
         onTap: () => setState(() {
           _candidatesFor = _candidatesFor == slot ? null : slot;
         }),
+        onBadgeTap: () => _openWardrobeEntries(slot),
       ),
     );
   }

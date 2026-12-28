@@ -29,7 +29,7 @@ void main() {
       final chatTop = tester.getRect(find.byType(TextField)).top;
       for (final slot in OutfitSlot.values) {
         final option = controller.optionOf(slot);
-        final finder = find.bySemanticsLabel(RegExp('${slot.label}.*${option.label}'));
+        final finder = find.bySemanticsLabel(RegExp('${slot.label} ${option.label}'));
         expect(finder, findsOneWidget, reason: '${slot.label} 卡片缺失');
         final rect = tester.getRect(finder);
         expect(rect.top, greaterThanOrEqualTo(0.0), reason: '${slot.label} 顶部越界');
@@ -50,7 +50,7 @@ void main() {
       home: Scaffold(body: ContourStage(controller: controller)),
     ));
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel(RegExp('帽子.*衣橱里有')));
+    await tester.tap(find.bySemanticsLabel(RegExp('帽子 米色遮阳帽')));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.text('0 件'), findsWidgets);

@@ -8,8 +8,37 @@ import 'chat_turn.dart';
 import 'inference.dart';
 import 'slot.dart';
 import 'wardrobe_draft.dart';
-
 import 'platform_io.dart' if (dart.library.html) 'platform_web.dart' as impl;
+
+/// 本机衣橱中某一件单品的精简视图（用于「件数 → 单品 → 位置」下钻）。
+class WardrobeEntry {
+  const WardrobeEntry({
+    required this.id,
+    required this.name,
+    required this.color,
+    required this.room,
+    required this.furniture,
+    required this.zone,
+    required this.layer,
+    this.imagePath,
+    this.status = 'clean',
+  });
+
+  final String id;
+  final String name;
+  final String color;
+  final String room;
+  final String furniture;
+  final String zone;
+  final String layer;
+  final String? imagePath;
+  final String status;
+
+  String get locationSummary {
+    final parts = [room, furniture, zone, layer].where((s) => s.isNotEmpty);
+    return parts.isEmpty ? '尚未记录位置' : parts.join(' · ');
+  }
+}
 
 /// 统一状态持久化接口（无账号、仅设备本地）。
 abstract class UnifiedStorage {
@@ -78,6 +107,9 @@ abstract class UnifiedPlatformPort {
         'by_category': <String, int>{},
         'by_color': <String, int>{},
       };
+
+  /// 按部位查询本机衣橱单品明细（含位置），供「小数字 → 件数 → 位置」下钻。
+  Future<List<WardrobeEntry>> entriesForSlot(OutfitSlot slot) async => const [];
 }
 
 /// 当前平台的适配实现（条件导入解析）。

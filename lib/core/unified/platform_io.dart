@@ -267,6 +267,49 @@ class IoPlatformPort implements UnifiedPlatformPort {
       'by_color': byColor,
     };
   }
+
+  @override
+  Future<List<WardrobeEntry>> entriesForSlot(OutfitSlot slot) async {
+    try {
+      final db = await DatabaseHelper.instance.database;
+      final rows = await db.query(
+        'wardrobe_items',
+        columns: [
+          'id', 'name', 'category', 'subcategory', 'color', 'status',
+          'image_path', 'thumb_path', 'standardized_image_path',
+          'storage_room', 'storage_furniture', 'storage_zone', 'storage_layer',
+        ],
+        where: 'is_active = 1',
+      );
+      final out = <WardrobeEntry>[];
+      for (final r in rows) {
+        final found = SqliteWardrobeCountSource.slotOf(
+          r['category'] as String? ?? '',
+          r['subcategory'] as String? ?? '',
+          r['name'] as String? ?? '',
+        );
+        if (found != slot) continue;
+        out.add(WardrobeEntry(
+          id: r['id'] as String,
+          name: r['name'] as String,
+          color: r['color'] as String? ?? '',
+          room: r['storage_room'] as String? ?? '',
+          furniture: r['storage_furniture'] as String? ?? '',
+          zone: r['storage_zone'] as String? ?? '',
+          layer: r['storage_layer'] as String? ?? '',
+          imagePath: (r['standardized_image_path'] as String?)?.isNotEmpty == true
+              ? r['standardized_image_path'] as String
+              : (r['thumb_path'] as String?)?.isNotEmpty == true
+                  ? r['thumb_path'] as String
+                  : r['image_path'] as String?,
+          status: r['status'] as String? ?? 'clean',
+        ));
+      }
+      return out;
+    } catch (_) {
+      return const [];
+    }
+  }
 }
 
 UnifiedPlatformPort createPlatformPort() => const IoPlatformPort();

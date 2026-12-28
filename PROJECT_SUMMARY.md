@@ -81,7 +81,7 @@
 - **静态检查**：`flutter analyze` 0 error（0 issues，与 CI 门禁基线一致）。
 - **红线**：`offline_red_line_test.dart` 6/6。
 - **CI 门禁**：`.github/workflows/quality-gate.yml`（analyze / red-line / test / build-web）已在 GitHub 镜像 `yantongda/styleme` **4/4 全绿**；Android 出包由本机 `tool/build_aab.py` + `verify_apk.py` 把关（免费 runner 无法完成含 llama.cpp/sherpa-onnx 原生库的 debug APK）；Gitee 主仓需另开 Gitee Go。
-- **最新侧载包**：`build/apk_fixed/StyleMe-1.1.2-universal-r25.apk`（`verify_apk.py` PASS）。
+- **最新侧载包**：`build/apk_fixed/StyleMe-1.1.2-universal-r26.apk`（`verify_apk.py` PASS）。
 - **Web 构建**：`flutter build web --no-pub` 成功；穷尽拓扑 190 节点 / 484 边。
 
 ## 七、改动记录

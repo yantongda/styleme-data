@@ -242,7 +242,7 @@ python tool/verify_download.bat
 | Git | `master` 工作区干净；领先 `origin/master` **16 个提交**未推送；远端 `https://gitee.com/yan-tongda/style-me.git` |
 | 静态分析 | `flutter analyze --no-pub`：**0 error / 1 warning / 20 info**（21 issues，与 CI 注释基线一致） |
 | 全量测试 | `flutter test --no-pub`：**850 通过 / 5 跳过 / 0 失败，exit 0**（2026-12-26，日志 `build/verify_full21.log`） |
-| 最新侧载包 | `build/apk_fixed/StyleMe-1.1.2-universal-r25.apk`（2026-12-28，162.73 MB，`verify_apk.py` PASS，sha256 `A1B22EC3…79`，独立明细页） |
+| 最新侧载包 | `build/apk_fixed/StyleMe-1.1.2-universal-r26.apk`（2026-12-28，162.80 MB，`verify_apk.py` PASS，sha256 `C21C8F0A…C9`，小数字→件数→位置下钻） |
 | 新主链路验收清单 | `docs/device_acceptance_v2.md`（端侧对话 + 拍照建档 + 小数字 + 明细页） |
 | 穷尽拓扑 | `docs/topology.md`（190 节点 / 484 条内部依赖边） |
 | CI 门禁现状 | ✅ GitHub 镜像 `yantongda/styleme` 已建立，`.github/workflows/quality-gate.yml`（analyze / red-line / test / build-web）**4/4 全绿**；debug APK job 因免费 runner 原生库编译超时移除，出包由本机校验；Gitee 主仓需另开 Gitee Go |

@@ -110,7 +110,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.bySemanticsLabel(RegExp(r'帽子.*衣橱里有 2 件')));
+    await tester.tap(find.bySemanticsLabel(RegExp(r'帽子 米色遮阳帽')));
     await tester.pumpAndSettle();
     expect(find.text('0 件'), findsWidgets);
 

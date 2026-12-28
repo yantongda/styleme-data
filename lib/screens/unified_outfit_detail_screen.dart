@@ -1,4 +1,4 @@
-/// 「就穿这套 / OK」后的明细页：这一身的总览 + 每件主图/微距特写 + 60 维核心标签。
+/// 「就穿这套 / OK」后的明细页：这一身的总览 + 每件主图/微距特写 + 60 维核心标签 + 就地换一件。
 library;
 
 import 'package:flutter/material.dart';
@@ -9,14 +9,23 @@ import '../core/unified/generated_asset_manifest.dart';
 import '../core/unified/slot.dart';
 import '../providers/unified_provider.dart';
 
-class UnifiedOutfitDetailScreen extends ConsumerWidget {
+class UnifiedOutfitDetailScreen extends ConsumerStatefulWidget {
   const UnifiedOutfitDetailScreen({super.key, this.controller});
 
   final UnifiedOutfitController? controller;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final c = (controller ?? ref.watch(unifiedControllerProvider))!;
+  ConsumerState<UnifiedOutfitDetailScreen> createState() =>
+      _UnifiedOutfitDetailScreenState();
+}
+
+class _UnifiedOutfitDetailScreenState
+    extends ConsumerState<UnifiedOutfitDetailScreen> {
+  OutfitSlot? _candidatesFor;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = (widget.controller ?? ref.watch(unifiedControllerProvider))!;
     return Scaffold(
       backgroundColor: const Color(0xFFF7F7F5),
       appBar: AppBar(
@@ -26,70 +35,78 @@ class UnifiedOutfitDetailScreen extends ConsumerWidget {
         elevation: 0,
       ),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // 总览：按身体顺序的授权主图横排 + 搭配摘要
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFE8E6E1)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('按你点头定下的这一身',
-                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 4),
-                    Text('${OutfitSlot.values.length} 个部位 · ${c.ownedCategoryCount} 类你衣橱里有货',
-                        style: const TextStyle(fontSize: 14, color: Color(0xFF6E655C))),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      height: 92,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: OutfitSlot.values.length,
-                        separatorBuilder: (_, __) => const SizedBox(width: 8),
-                        itemBuilder: (_, i) {
-                          final slot = OutfitSlot.values[i];
-                          final opt = c.optionOf(slot);
-                          return _Thumb(asset: opt.assetPath, option: opt, size: 92);
-                        },
+        child: AnimatedBuilder(
+          animation: c,
+          builder: (context, _) => SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: const Color(0xFFE8E6E1)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('按你点头定下的这一身',
+                          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 4),
+                      Text('${OutfitSlot.values.length} 个部位 · ${c.ownedCategoryCount} 类你衣橱里有货',
+                          style: const TextStyle(fontSize: 14, color: Color(0xFF6E655C))),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        height: 92,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: OutfitSlot.values.length,
+                          separatorBuilder: (_, __) => const SizedBox(width: 8),
+                          itemBuilder: (_, i) {
+                            final slot = OutfitSlot.values[i];
+                            final opt = c.optionOf(slot);
+                            return _Thumb(asset: opt.assetPath, option: opt, size: 92);
+                          },
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 16),
-              for (final slot in OutfitSlot.values) ...[
-                _DetailItem(
-                  slot: slot,
-                  option: c.optionOf(slot),
-                  onChange: () {
-                    c.requestCandidate(slot);
+                const SizedBox(height: 16),
+                for (final slot in OutfitSlot.values) ...[
+                  _DetailItem(
+                    slot: slot,
+                    option: c.optionOf(slot),
+                    options: c.catalog[slot]!.options,
+                    currentIndex: c.state.indexOf(slot),
+                    expanded: _candidatesFor == slot,
+                    onToggle: () => setState(() {
+                      _candidatesFor = _candidatesFor == slot ? null : slot;
+                    }),
+                    onPick: (index) {
+                      c.selectOption(slot, index);
+                      setState(() => _candidatesFor = null);
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                const SizedBox(height: 8),
+                FilledButton(
+                  onPressed: () {
+                    c.confirm();
                     Navigator.of(context).pop();
                   },
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFFC96A45),
+                    minimumSize: const Size.fromHeight(54),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  ),
+                  child: const Text('就穿这套', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
                 ),
-                const SizedBox(height: 10),
               ],
-              const SizedBox(height: 8),
-              FilledButton(
-                onPressed: () {
-                  c.confirm();
-                  Navigator.of(context).pop();
-                },
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFFC96A45),
-                  minimumSize: const Size.fromHeight(54),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                ),
-                child: const Text('就穿这套', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -98,15 +115,29 @@ class UnifiedOutfitDetailScreen extends ConsumerWidget {
 }
 
 class _DetailItem extends StatelessWidget {
-  const _DetailItem({required this.slot, required this.option, required this.onChange});
+  const _DetailItem({
+    required this.slot,
+    required this.option,
+    required this.options,
+    required this.currentIndex,
+    required this.expanded,
+    required this.onToggle,
+    required this.onPick,
+  });
 
   final OutfitSlot slot;
   final OutfitOption option;
-  final VoidCallback onChange;
+  final List<OutfitOption> options;
+  final int currentIndex;
+  final bool expanded;
+  final VoidCallback onToggle;
+  final ValueChanged<int> onPick;
 
   @override
   Widget build(BuildContext context) {
-    final labels = (option.code != null ? kAuthorizedCoreLabels[option.code] : null) ?? const <String>[];
+    final labels =
+        (option.code != null ? kAuthorizedCoreLabels[option.code] : null) ??
+            const <String>[];
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -124,7 +155,8 @@ class _DetailItem extends StatelessWidget {
               if (option.detailAssetPath != null)
                 ClipRRect(
                   borderRadius: BorderRadius.circular(8),
-                  child: Image.asset(option.detailAssetPath!, width: 56, height: 56, fit: BoxFit.cover),
+                  child: Image.asset(option.detailAssetPath!,
+                      width: 56, height: 56, fit: BoxFit.cover),
                 ),
               const SizedBox(width: 12),
               Expanded(
@@ -135,24 +167,76 @@ class _DetailItem extends StatelessWidget {
                         style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
                     const SizedBox(height: 4),
                     Text('衣橱里有 ${option.countInWardrobe} 件',
-                        style: const TextStyle(fontSize: 14, color: Color(0xFFC96A45), fontWeight: FontWeight.w700)),
+                        style: const TextStyle(
+                            fontSize: 14,
+                            color: Color(0xFFC96A45),
+                            fontWeight: FontWeight.w700)),
                   ],
                 ),
               ),
               TextButton(
-                onPressed: onChange,
-                child: const Text('换一件', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                onPressed: onToggle,
+                child: Text(expanded ? '收起' : '换一件',
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
               ),
             ],
           ),
-          if (labels.isNotEmpty) ...[
+          if (expanded) ...[
             const SizedBox(height: 10),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [for (final l in labels) _Tag(l)],
+            const Divider(height: 1, color: Color(0xFFE8E6E1)),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                for (var i = 0; i < options.length; i++)
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: () => onPick(i),
+                      child: _CandidateTile(
+                        option: options[i],
+                        selected: i == currentIndex,
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ],
+          if (labels.isNotEmpty && !expanded) ...[
+            const SizedBox(height: 10),
+            Wrap(spacing: 6, runSpacing: 6, children: [for (final l in labels) _Tag(l)]),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _CandidateTile extends StatelessWidget {
+  const _CandidateTile({required this.option, required this.selected});
+  final OutfitOption option;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 3),
+      padding: const EdgeInsets.all(6),
+      decoration: BoxDecoration(
+        color: selected ? const Color(0xFFFBEDE5) : const Color(0xFFF7F7F5),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: selected ? const Color(0xFFC96A45) : const Color(0xFFE8E6E1),
+          width: selected ? 2 : 1,
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _Thumb(asset: option.assetPath, option: option, size: 56),
+          const SizedBox(height: 4),
+          Text(option.label, maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+          Text('${option.countInWardrobe} 件',
+              style: const TextStyle(fontSize: 10, color: Color(0xFF6E655C))),
         ],
       ),
     );
