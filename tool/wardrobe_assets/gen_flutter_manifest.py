@@ -1,20 +1,35 @@
 # -*- coding: utf-8 -*-
-"""从 items.csv 生成 Flutter 端授权图清单（只收录状态=已生成的条目）。
+"""从 items.csv 生成 Flutter 端授权图清单，并导出轻量内置图到 assets/gallery/。
 
-输出：lib/core/unified/generated_asset_manifest.dart
+只收录状态=已生成的条目；缩放到 512x512 PNG 以控制包体，
+输出：assets/gallery/ + lib/core/unified/generated_asset_manifest.dart
 """
 import csv
 import os
+from PIL import Image
 
 ROOT = r"D:\StyleMe"
 CSV = os.path.join(ROOT, "wardrobe_assets", "items.csv")
+GALLERY = os.path.join(ROOT, "assets", "gallery")
 OUT = os.path.join(ROOT, "lib", "core", "unified", "generated_asset_manifest.dart")
 CAT_CODE = {"上衣": "Top", "下装": "Bottom", "外套": "Outer", "鞋": "Shoes", "包": "Bag"}
+SIZE = 512
 
 
 def const_name(code, suffix):
     sid, cat = code.split("-", 1)
     return "kAsset" + sid + CAT_CODE.get(cat, "Item") + suffix
+
+
+def ascii_code(code):
+    sid, cat = code.split("-", 1)
+    return sid + "-" + CAT_CODE.get(cat, "Item")
+
+
+def export(src, dst):
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    with Image.open(src) as im:
+        im.convert("RGB").resize((SIZE, SIZE), Image.Resampling.LANCZOS).save(dst, "PNG", optimize=True)
 
 
 def main():
@@ -24,35 +39,42 @@ def main():
         if r.get("状态") != "已生成":
             continue
         code = r["编号"]
-        rel_main = os.path.relpath(r["主图路径"], ROOT).replace("\\", "/")
-        rel_detail = os.path.relpath(r["特写路径"], ROOT).replace("\\", "/")
-        if os.path.exists(os.path.join(ROOT, rel_main)):
-            main_map[code] = rel_main
-        if os.path.exists(os.path.join(ROOT, rel_detail)):
-            detail_map[code] = rel_detail
+        for kind, src, dst_map in [
+            ("main", r["主图路径"], main_map),
+            ("detail", r["特写路径"], detail_map),
+        ]:
+            src_abs = os.path.join(ROOT, src)
+            if not os.path.exists(src_abs):
+                continue
+            rel = "assets/gallery/%s_%s.png" % (ascii_code(code), kind)
+            export(src_abs, os.path.join(ROOT, rel))
+            dst_map[code] = rel
     lines = [
         "// 由 tool/wardrobe_assets/gen_flutter_manifest.py 生成，勿手改。",
-        "// 仅收录 items.csv 中状态=已生成的授权图；其余品类回退色块示意图。",
+        "// 仅收录 items.csv 中状态=已生成的授权图（512x512），其余品类回退色块示意图。",
         "library;",
+        "",
+    ]
+    for k, v in sorted(main_map.items()):
+        lines.append("const String %s = '%s';" % (const_name(k, "Main"), v))
+    lines.append("")
+    for k, v in sorted(detail_map.items()):
+        lines.append("const String %s = '%s';" % (const_name(k, "Detail"), v))
+    lines += [
         "",
         "const Map<String, String> kAuthorizedMainImages = <String, String>{",
     ]
     for k in sorted(main_map):
-        lines.append("  '%s': '%s'," % (k, main_map[k]))
+        lines.append("  '%s': %s," % (k, const_name(k, "Main")))
     lines += ["};", "", "const Map<String, String> kAuthorizedDetailImages = <String, String>{"]
     for k in sorted(detail_map):
-        lines.append("  '%s': '%s'," % (k, detail_map[k]))
+        lines.append("  '%s': %s," % (k, const_name(k, "Detail")))
     lines += ["};", ""]
-    for k, v in sorted(main_map.items()):
-        name = const_name(k, "Main")
-        lines.append("const String %s = '%s';" % (name, v))
-    for k, v in sorted(detail_map.items()):
-        name = const_name(k, "Detail")
-        lines.append("const String %s = '%s';" % (name, v))
-    lines.append("")
     with open(OUT, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
-    print("generated", OUT, "main=%d detail=%d" % (len(main_map), len(detail_map)))
+    total = sum(os.path.getsize(os.path.join(GALLERY, f)) for f in os.listdir(GALLERY))
+    print("generated %s main=%d detail=%d gallery=%.2f MB" % (
+        OUT, len(main_map), len(detail_map), total / 1048576))
 
 
 if __name__ == "__main__":

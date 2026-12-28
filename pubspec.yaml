@@ -127,5 +127,5 @@ flutter:
     - assets/models/
     # 合规文档：开源许可证（NOTICE）与隐私政策（应用内可查看）。
     - assets/notices/
-    # 授权图鉴素材（由 wardrobe_assets/ 生成，随包内置，运行时零网络）。
-    - wardrobe_assets/
+    # 授权图鉴素材（由 wardrobe_assets/ 导出为 512x512，随包内置，运行时零网络）。
+    - assets/gallery/

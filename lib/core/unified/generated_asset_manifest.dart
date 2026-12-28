@@ -1,40 +1,41 @@
 // 由 tool/wardrobe_assets/gen_flutter_manifest.py 生成，勿手改。
-// 仅收录 items.csv 中状态=已生成的授权图；其余品类回退色块示意图。
+// 仅收录 items.csv 中状态=已生成的授权图（512x512），其余品类回退色块示意图。
 library;
 
+const String kAsset01TopMain = 'assets/gallery/01-Top_main.png';
+const String kAsset01BottomMain = 'assets/gallery/01-Bottom_main.png';
+const String kAsset02TopMain = 'assets/gallery/02-Top_main.png';
+const String kAsset02ShoesMain = 'assets/gallery/02-Shoes_main.png';
+const String kAsset03TopMain = 'assets/gallery/03-Top_main.png';
+const String kAsset03BagMain = 'assets/gallery/03-Bag_main.png';
+const String kAsset04TopMain = 'assets/gallery/04-Top_main.png';
+const String kAsset04OuterMain = 'assets/gallery/04-Outer_main.png';
+
+const String kAsset01TopDetail = 'assets/gallery/01-Top_detail.png';
+const String kAsset01BottomDetail = 'assets/gallery/01-Bottom_detail.png';
+const String kAsset02TopDetail = 'assets/gallery/02-Top_detail.png';
+const String kAsset02ShoesDetail = 'assets/gallery/02-Shoes_detail.png';
+const String kAsset03TopDetail = 'assets/gallery/03-Top_detail.png';
+const String kAsset03BagDetail = 'assets/gallery/03-Bag_detail.png';
+const String kAsset04TopDetail = 'assets/gallery/04-Top_detail.png';
+
 const Map<String, String> kAuthorizedMainImages = <String, String>{
-  '01-上衣': 'wardrobe_assets/极简通勤/上衣/01-上衣_main.png',
-  '01-下装': 'wardrobe_assets/极简通勤/下装/01-下装_main.png',
-  '02-上衣': 'wardrobe_assets/法式松弛/上衣/02-上衣_main.png',
-  '02-鞋': 'wardrobe_assets/法式松弛/鞋/02-鞋_main.png',
-  '03-上衣': 'wardrobe_assets/美式复古/上衣/03-上衣_main.png',
-  '03-包': 'wardrobe_assets/美式复古/包/03-包_main.png',
-  '04-上衣': 'wardrobe_assets/街头机能/上衣/04-上衣_main.png',
-  '04-外套': 'wardrobe_assets/街头机能/外套/04-外套_main.png',
+  '01-上衣': kAsset01TopMain,
+  '01-下装': kAsset01BottomMain,
+  '02-上衣': kAsset02TopMain,
+  '02-鞋': kAsset02ShoesMain,
+  '03-上衣': kAsset03TopMain,
+  '03-包': kAsset03BagMain,
+  '04-上衣': kAsset04TopMain,
+  '04-外套': kAsset04OuterMain,
 };
 
 const Map<String, String> kAuthorizedDetailImages = <String, String>{
-  '01-上衣': 'wardrobe_assets/极简通勤/上衣/01-上衣_detail.png',
-  '01-下装': 'wardrobe_assets/极简通勤/下装/01-下装_detail.png',
-  '02-上衣': 'wardrobe_assets/法式松弛/上衣/02-上衣_detail.png',
-  '02-鞋': 'wardrobe_assets/法式松弛/鞋/02-鞋_detail.png',
-  '03-上衣': 'wardrobe_assets/美式复古/上衣/03-上衣_detail.png',
-  '03-包': 'wardrobe_assets/美式复古/包/03-包_detail.png',
-  '04-上衣': 'wardrobe_assets/街头机能/上衣/04-上衣_detail.png',
+  '01-上衣': kAsset01TopDetail,
+  '01-下装': kAsset01BottomDetail,
+  '02-上衣': kAsset02TopDetail,
+  '02-鞋': kAsset02ShoesDetail,
+  '03-上衣': kAsset03TopDetail,
+  '03-包': kAsset03BagDetail,
+  '04-上衣': kAsset04TopDetail,
 };
-
-const String kAsset01TopMain = 'wardrobe_assets/极简通勤/上衣/01-上衣_main.png';
-const String kAsset01BottomMain = 'wardrobe_assets/极简通勤/下装/01-下装_main.png';
-const String kAsset02TopMain = 'wardrobe_assets/法式松弛/上衣/02-上衣_main.png';
-const String kAsset02ShoesMain = 'wardrobe_assets/法式松弛/鞋/02-鞋_main.png';
-const String kAsset03TopMain = 'wardrobe_assets/美式复古/上衣/03-上衣_main.png';
-const String kAsset03BagMain = 'wardrobe_assets/美式复古/包/03-包_main.png';
-const String kAsset04TopMain = 'wardrobe_assets/街头机能/上衣/04-上衣_main.png';
-const String kAsset04OuterMain = 'wardrobe_assets/街头机能/外套/04-外套_main.png';
-const String kAsset01TopDetail = 'wardrobe_assets/极简通勤/上衣/01-上衣_detail.png';
-const String kAsset01BottomDetail = 'wardrobe_assets/极简通勤/下装/01-下装_detail.png';
-const String kAsset02TopDetail = 'wardrobe_assets/法式松弛/上衣/02-上衣_detail.png';
-const String kAsset02ShoesDetail = 'wardrobe_assets/法式松弛/鞋/02-鞋_detail.png';
-const String kAsset03TopDetail = 'wardrobe_assets/美式复古/上衣/03-上衣_detail.png';
-const String kAsset03BagDetail = 'wardrobe_assets/美式复古/包/03-包_detail.png';
-const String kAsset04TopDetail = 'wardrobe_assets/街头机能/上衣/04-上衣_detail.png';
