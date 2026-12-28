@@ -43,9 +43,10 @@ class _WardrobeEntriesSheetState extends State<_WardrobeEntriesSheet> {
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
@@ -89,6 +90,7 @@ class _WardrobeEntriesSheetState extends State<_WardrobeEntriesSheet> {
             ] else
               _LocationDetail(entry: sel),
           ],
+          ),
         ),
       ),
     );
