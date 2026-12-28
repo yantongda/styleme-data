@@ -53,7 +53,7 @@ void main() {
     await tester.tap(find.bySemanticsLabel(RegExp('帽子 米色遮阳帽')));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.text('0 件'), findsWidgets);
+    expect(find.text('按当前流行挑的 · 只换这一格'), findsOneWidget);
   });
 
   for (final scale in [1.3, 1.5, 2.0]) {

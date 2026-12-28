@@ -83,3 +83,51 @@ const Map<String, List<String>> kAuthorizedCoreLabels = <String, List<String>>{
   '08-外套': <String>['白', '通勤', '短款', '秋', '羊毛', '上班', '长袖', '中性', '格子'],
   '08-鞋': <String>['白', '复古', '秋', '日常', '皮革', '长袖', '常规', '中性', '纯色'],
 };
+
+/// 来自 taxonomy.json 的流行风格条目（active=已排期，planned=趋势候选）
+class TrendStyle {
+  const TrendStyle({required this.id, required this.name, required this.status,
+      required this.segment, required this.color, required this.hex});
+  final String id;
+  final String name;
+  final String status;
+  final String segment;
+  final String color;
+  final String hex;
+  bool get isTrend => status == 'planned';
+}
+
+// 当前流行趋势池（来自 taxonomy.json，改数据即改推荐）
+const List<TrendStyle> kTrendCatalog = <TrendStyle>[
+  TrendStyle(id: '01', name: '极简通勤', status: 'active', segment: '克制利落、低饱和、clean tailoring 质感', color: '燕麦灰', hex: '#B9B2A6'),
+  TrendStyle(id: '02', name: '法式松弛', status: 'active', segment: '柔和慵懒、轻水洗、自然褶皱', color: '奶油白', hex: '#F1E9DA'),
+  TrendStyle(id: '03', name: '美式复古', status: 'active', segment: '做旧水洗、重磅棉、工装车线', color: '靛蓝', hex: '#3C5473'),
+  TrendStyle(id: '04', name: '街头机能', status: 'active', segment: '哑光防泼水、结构拼接、束带', color: '炭黑', hex: '#333436'),
+  TrendStyle(id: '05', name: '运动休闲', status: 'active', segment: '弹力针织、透气网眼、轻量', color: '雾灰蓝', hex: '#9AAEBB'),
+  TrendStyle(id: '06', name: '新中式', status: 'active', segment: '提花暗纹、立领盘扣、留白意境', color: '月白', hex: '#E4E8E6'),
+  TrendStyle(id: '07', name: '户外山系', status: 'active', segment: '耐磨格纹、多口袋、大地色', color: '苔绿', hex: '#6F7A5E'),
+  TrendStyle(id: '08', name: '复古学院', status: 'active', segment: '挺括呢料、格纹、金属徽章位(空白)', color: '酒红格', hex: '#7C3B45'),
+  TrendStyle(id: '09', name: '静奢老钱', status: 'planned', segment: '低调质感、克制的贵气、天然纤维光泽', color: '驼色', hex: '#C6A982'),
+  TrendStyle(id: '10', name: 'Clean Fit', status: 'planned', segment: '干净合身、无多余装饰、纯色利落', color: '象牙白', hex: '#F2EDE3'),
+  TrendStyle(id: '11', name: '城市通勤', status: 'planned', segment: '挺括耐看、轻便好活动、低饱和', color: '石墨灰', hex: '#6F7175'),
+  TrendStyle(id: '12', name: '多巴胺', status: 'planned', segment: '明快撞色、轻盈愉悦、高饱和点缀', color: '珊瑚橙', hex: '#E8835C'),
+  TrendStyle(id: '13', name: '芭蕾风', status: 'planned', segment: '柔软薄纱、缎带、收腰蓬裙', color: '雾粉', hex: '#E6C9CE'),
+  TrendStyle(id: '14', name: 'City Boy', status: 'planned', segment: '宽松层次、工装口袋、日系休闲', color: '橄榄绿', hex: '#6E7756'),
+  TrendStyle(id: '15', name: '轻户外', status: 'planned', segment: '轻量防水、速干、城市到山野两穿', color: '鼠尾草绿', hex: '#9BA88F'),
+  TrendStyle(id: '16', name: '复古港风', status: 'planned', segment: '高腰宽肩、水洗牛仔、浓烈配色', color: '酒红', hex: '#8C3B42'),
+  TrendStyle(id: '17', name: '温柔知性', status: 'planned', segment: '柔和垂坠、浅色系、细针织', color: '藕粉', hex: '#D9B8B0'),
+  TrendStyle(id: '18', name: 'Y2K 回潮', status: 'planned', segment: '金属光泽、低腰、机能配饰', color: '银灰', hex: '#BFC4C8'),
+  TrendStyle(id: '19', name: '度假慵懒', status: 'planned', segment: '透气轻薄、宽松飘逸、自然褶皱', color: '海盐蓝', hex: '#A8C4D4'),
+  TrendStyle(id: '20', name: '国风新锐', status: 'planned', segment: '改良立领、现代剪裁、暗纹提花', color: '黛青', hex: '#4F6472'),
+];
+
+const Map<String, String> kAuthorizedStyleByCode = <String, String>{
+  '01-上衣': '极简通勤',
+  '01-下装': '极简通勤',
+  '02-上衣': '法式松弛',
+  '02-鞋': '法式松弛',
+  '03-上衣': '美式复古',
+  '03-包': '美式复古',
+  '04-上衣': '街头机能',
+  '04-外套': '街头机能',
+};

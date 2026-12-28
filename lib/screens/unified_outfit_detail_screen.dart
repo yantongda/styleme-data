@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/unified/controller.dart';
 import '../core/unified/generated_asset_manifest.dart';
 import '../core/unified/slot.dart';
+import '../core/unified/trend_recommender.dart';
 import '../providers/unified_provider.dart';
 
 class UnifiedOutfitDetailScreen extends ConsumerStatefulWidget {
@@ -79,14 +80,15 @@ class _UnifiedOutfitDetailScreenState
                   _DetailItem(
                     slot: slot,
                     option: c.optionOf(slot),
-                    options: c.catalog[slot]!.options,
-                    currentIndex: c.state.indexOf(slot),
+                    candidates: trendCandidatesFor(slot, c.state),
+                    currentLabel: c.optionOf(slot).label,
                     expanded: _candidatesFor == slot,
                     onToggle: () => setState(() {
                       _candidatesFor = _candidatesFor == slot ? null : slot;
                     }),
                     onPick: (index) {
-                      c.selectOption(slot, index);
+                      c.selectOption(slot, c.catalog[slot]!.options.indexOf(
+                          trendCandidatesFor(slot, c.state)[index].option));
                       setState(() => _candidatesFor = null);
                     },
                   ),
@@ -118,8 +120,8 @@ class _DetailItem extends StatelessWidget {
   const _DetailItem({
     required this.slot,
     required this.option,
-    required this.options,
-    required this.currentIndex,
+    required this.candidates,
+    required this.currentLabel,
     required this.expanded,
     required this.onToggle,
     required this.onPick,
@@ -127,8 +129,8 @@ class _DetailItem extends StatelessWidget {
 
   final OutfitSlot slot;
   final OutfitOption option;
-  final List<OutfitOption> options;
-  final int currentIndex;
+  final List<TrendCandidate> candidates;
+  final String currentLabel;
   final bool expanded;
   final VoidCallback onToggle;
   final ValueChanged<int> onPick;
@@ -185,20 +187,28 @@ class _DetailItem extends StatelessWidget {
             const SizedBox(height: 10),
             const Divider(height: 1, color: Color(0xFFE8E6E1)),
             const SizedBox(height: 10),
+            Text('按当前流行给你挑了 ${candidates.length} 件 · 只为这一格换',
+                style: const TextStyle(fontSize: 13, color: Color(0xFF6E655C))),
+            const SizedBox(height: 8),
             Row(
               children: [
-                for (var i = 0; i < options.length; i++)
+                for (var i = 0; i < candidates.length; i++)
                   Expanded(
                     child: GestureDetector(
                       onTap: () => onPick(i),
                       child: _CandidateTile(
-                        option: options[i],
-                        selected: i == currentIndex,
+                        candidate: candidates[i],
+                        selected: candidates[i].option.label == currentLabel,
                       ),
                     ),
                   ),
               ],
             ),
+            if (candidates.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(candidates.first.reason,
+                  style: const TextStyle(fontSize: 12, color: Color(0xFFC96A45))),
+            ],
           ],
           if (labels.isNotEmpty && !expanded) ...[
             const SizedBox(height: 10),
@@ -211,8 +221,8 @@ class _DetailItem extends StatelessWidget {
 }
 
 class _CandidateTile extends StatelessWidget {
-  const _CandidateTile({required this.option, required this.selected});
-  final OutfitOption option;
+  const _CandidateTile({required this.candidate, required this.selected});
+  final TrendCandidate candidate;
   final bool selected;
 
   @override
@@ -231,12 +241,12 @@ class _CandidateTile extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _Thumb(asset: option.assetPath, option: option, size: 56),
+          _Thumb(asset: candidate.option.assetPath, option: candidate.option, size: 56),
           const SizedBox(height: 4),
-          Text(option.label, maxLines: 1, overflow: TextOverflow.ellipsis,
+          Text(candidate.option.label, maxLines: 1, overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
-          Text('${option.countInWardrobe} 件',
-              style: const TextStyle(fontSize: 10, color: Color(0xFF6E655C))),
+          Text(candidate.trend, maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 10, color: Color(0xFFC96A45))),
         ],
       ),
     );

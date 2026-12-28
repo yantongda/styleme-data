@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/unified/controller.dart';
 import '../../core/unified/slot.dart';
+import '../../core/unified/trend_recommender.dart';
 import '../../core/unified/voice_input.dart';
 import '../../core/unified/voice_output.dart';
 import '../../core/unified/platform.dart';
@@ -820,42 +821,74 @@ class _ContourStageState extends State<ContourStage> {
     final left = anchor.side == 'left'
         ? (anchor.dx * w + cardWidth + 4).clamp(0.0, (w - panelWidth).clamp(0.0, w))
         : (anchor.dx * w - cardWidth - panelWidth - 4).clamp(0.0, (w - panelWidth).clamp(0.0, w));
+    final candidates = trendCandidatesFor(slot, widget.controller.state);
     final options = widget.controller.catalog[slot]!.options;
     return Positioned(
       left: left,
       top: _cardTop(slot, h, cardWidth),
       child: Container(
-        padding: const EdgeInsets.all(6),
+        padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFE5D8C6)),
-          boxShadow: const [
-            BoxShadow(color: Color(0x22000000), blurRadius: 14, offset: Offset(0, 6)),
-          ],
+          border: Border.all(color: const Color(0xFFE8E6E1)),
+          boxShadow: const [BoxShadow(color: Color(0x1A000000), blurRadius: 12, offset: Offset(0, 5))],
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (var i = 0; i < options.length; i++)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2),
-                child: GestureDetector(
-                  onTap: () {
-                    widget.controller.selectOption(slot, i);
-                    setState(() => _candidatesFor = null);
-                  },
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _OptionThumb(option: options[i], size: 34),
-                      Text('${options[i].countInWardrobe} 件',
-                          style: const TextStyle(fontSize: 12, color: Color(0xFF6E655C))),
-                    ],
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 180),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('按当前流行挑的 · 只换这一格',
+                  style: TextStyle(fontSize: 11, color: Color(0xFF6E655C))),
+              const SizedBox(height: 6),
+              for (var i = 0; i < candidates.length; i++)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: GestureDetector(
+                    onTap: () {
+                      widget.controller.selectOption(
+                        slot,
+                        options.indexOf(candidates[i].option),
+                      );
+                      setState(() => _candidatesFor = null);
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF7F7F5),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _OptionThumb(option: candidates[i].option, size: 32),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(candidates[i].option.label, maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                                Text(candidates[i].trend, maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 10, color: Color(0xFFC96A45))),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
-              ),
-          ],
+              Text(candidates.first.reason, maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 10, color: Color(0xFF6E655C))),
+            ],
+          ),
         ),
       ),
     );

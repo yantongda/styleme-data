@@ -112,9 +112,9 @@ void main() {
 
     await tester.tap(find.bySemanticsLabel(RegExp(r'帽子 米色遮阳帽')));
     await tester.pumpAndSettle();
-    expect(find.text('0 件'), findsWidgets);
+    expect(find.text('按当前流行挑的 · 只换这一格'), findsOneWidget);
 
-    await tester.tap(find.text('0 件').first);
+    await tester.tap(find.text('深蓝渔夫帽'));
     await tester.pumpAndSettle();
     expect(controller.state.indexOf(OutfitSlot.hat), 2);
     expect(controller.state.indexOf(OutfitSlot.top), 0);

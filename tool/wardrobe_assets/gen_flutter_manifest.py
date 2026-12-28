@@ -84,6 +84,37 @@ def main():
         vals = ", ".join("'%s'" % v for v in labels_by_code[k])
         lines.append("  '%s': <String>[%s]," % (k, vals))
     lines += ["};", ""]
+    lines += ["/// 来自 taxonomy.json 的流行风格条目（active=已排期，planned=趋势候选）",
+              "class TrendStyle {",
+              "  const TrendStyle({required this.id, required this.name, required this.status,",
+              "      required this.segment, required this.color, required this.hex});",
+              "  final String id;",
+              "  final String name;",
+              "  final String status;",
+              "  final String segment;",
+              "  final String color;",
+              "  final String hex;",
+              "  bool get isTrend => status == 'planned';",
+              "}", ""]
+    # 趋势池：直接来自 taxonomy.json 的 styles（active + planned）
+    tax = json.load(open(os.path.join(ROOT, "wardrobe_assets", "taxonomy.json"), encoding="utf-8"))
+    lines += ["// 当前流行趋势池（来自 taxonomy.json，改数据即改推荐）",
+              "const List<TrendStyle> kTrendCatalog = <TrendStyle>["]
+    for s in tax["styles"]:
+        lines.append(
+            "  TrendStyle(id: '%s', name: '%s', status: '%s', segment: '%s', color: '%s', hex: '%s'),"
+            % (s["id"], s["name"], s.get("status", "active"), s["segment"], s.get("color", ""), s.get("hex", "#CCCCCC"))
+        )
+    lines += ["];", ""]
+    # 图鉴编号 → 风格名
+    style_by_code = {}
+    for r in rows:
+        if r.get("状态") == "已生成":
+            style_by_code[r["编号"]] = r["风格"]
+    lines += ["const Map<String, String> kAuthorizedStyleByCode = <String, String>{"]
+    for k in sorted(style_by_code):
+        lines.append("  '%s': '%s'," % (k, style_by_code[k]))
+    lines += ["};", ""]
     with open(OUT, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
     total = sum(os.path.getsize(os.path.join(GALLERY, f)) for f in os.listdir(GALLERY))
