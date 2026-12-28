@@ -2,9 +2,15 @@
 
 > 拍摄层锁死，标签层演进：**部位（7 部位）稳定，风格/品类/材质/色系/工艺标签按版本更新。**
 
-## 标签体系 v1.1.0（2026-12-28 扩充）
+## 核心：60 维多标签（9 组）
+
+**`ml/attributes_schema.py` 是唯一权威 schema**：color 14 / style 10 / pattern 7 / sleeve 4 / length 3 / season 4 / gender 3 / occasion 8 / material 7 = **60 维**。云端训练、端侧识别、推荐引擎、衣橱统计与图鉴全部以此为契约；`taxonomy.json` 只管理其上的风格演进与细粒度扩展词表，不复制、不新增核心维度。
+
+`tool/wardrobe_assets/attribute_vector.py` 把 `items.csv` 的 40 件图鉴编码为 60 维 multi-hot 向量 → `attribute_vectors.jsonl`（每件 9 组各 1 个显著标签），作为模型训练与端侧识别的标注基线。
+
+## 标签体系 v1.2.0（2026-12-28 扩充）
 - **20 个风格**：8 个 `active`（已排期生产，8×5=40 件）+ 12 个 `planned`（候选待排期：静奢老钱 / Clean Fit / 城市通勤 / 多巴胺 / 芭蕾风 / City Boy / 轻户外 / 复古港风 / 温柔知性 / Y2K 回潮 / 度假慵懒 / 国风新锐），只作标签与趋势入口，不进生产。
-- **13 个受控词表**（`vocabularies`）：风格、品类、材质、版型、工艺、色系、图案、袖长、衣长、季节、场合、搭配、场景，共 150+ 标签值，且与 `ml/attributes_schema.py` 的 61 维属性通过 `ml_schema_map` 对齐。
+- **13 个受控词表**（`vocabularies`）：在 60 维核心之上补充品类、版型、工艺、搭配、场景等细粒度词表，共 150+ 标签值，归一规则见 `ml_schema_map`。
 - **演进方式**：新增/合并/停用只改 `taxonomy.json` 并升版本；`resolve_tags.py` 按别名与迁移规则归一旧标签，支持 9 组统计。
 
 ## 实测生成参数（2026-12-27 试跑）

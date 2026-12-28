@@ -13,14 +13,15 @@
 2. `python tool/wardrobe_assets/next_batch.py --count 6` 取下一批待生成项的 `main`/`detail` 提示词。
 3. 对每项调用两次 `jimeng_image`（`model=high_aes_general_v50_flash`, `ratio=1:1`），记录返回的**任务 ID**与 `id`/`kind` 写入 `batch_map.json`。
 4. `python tool/wardrobe_assets/place_batch.py --map batch_map.json` 按任务 ID 精确归位到 `wardrobe_assets/<风格>/<品类>/`，更新 `items.csv` 状态。
-5. `python tool/wardrobe_assets/gen_flutter_manifest.py` 导出 512×512 ASCII 文件名到 `assets/gallery/`，更新 `generated_asset_manifest.dart`。
+5. `python tool/wardrobe_assets/attribute_vector.py` 按 `ml/attributes_schema.py` 的 **60 维核心属性**（9 组）生成 `attribute_vectors.jsonl`；再运行 `gen_flutter_manifest.py` 导出 512×512 ASCII 文件名到 `assets/gallery/`，更新 `generated_asset_manifest.dart`。
 6. `flutter pub get` → `flutter analyze --no-pub` → `flutter test --no-pub` → `flutter build web --no-pub`。
 7. `python tool/build_aab.py --universal` → `python tool/verify_apk.py <最新 rN.apk>`；把 `PROJECT_SUMMARY.md` / `docs/PRD.md` / `docs/device_acceptance_v2.md` / `docs/release_blockers.md` 中的最新包号更新为 rN。
 8. `git add -A && git commit && git push origin master`；再运行 `python .workbuddy/scripts/push_github_api.py`（环境变量 `GH_TOKEN`）增量同步 GitHub 镜像。
 9. 报告：本批完成件数、剩余待生成件数、即梦余额、最新包号与双仓同步状态。
 
 ## 标签演进（时尚是发展的）
-- 新增/合并/停用风格、别名、迁移规则一律改 `wardrobe_assets/taxonomy.json` 并升 `version`，再跑 `generate_prompts.py` 与 `resolve_tags.py`。
+- **60 维核心属性（`ml/attributes_schema.py`）不动**：云端训练、端侧识别、推荐与衣橱统计统一以它为契约。
+- 新增/合并/停用风格、别名、迁移规则一律改 `wardrobe_assets/taxonomy.json` 并升 `version`，再跑 `generate_prompts.py`、`resolve_tags.py` 与 `attribute_vector.py`。
 - 图鉴页「衣橱 N 件 · 按标签分」来自 `wardrobe_tag_counts.json`（由 `resolve_tags.py` 归一），与手机/镜端右上角小数字语义一致。
 
 ## 积分与合规

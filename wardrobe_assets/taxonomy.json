@@ -1,7 +1,7 @@
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
   "updated_at": "2026-12-28",
-  "note": "标签体系是数据不是代码：风格/材质/色系/工艺/场景随流行演进，只改本文件并升版本。active=已排期生产（有 items），planned=候选待排期；vocabularies 为各组受控词表，与 ml/attributes_schema.py 的 61 维标签同源。",
+  "note": "核心是 ml/attributes_schema.py 的 60 维多标签（9 组）；本文件管理其上的风格演进与细粒度扩展词表。active=已排期生产（有 items），planned=候选待排期。云端训练、端侧识别、推荐与衣橱统计统一以 60 维为契约。",
   "locked_capture": {
     "style": "product",
     "angle": "bird-eye",
@@ -914,33 +914,33 @@
   },
   "ml_schema_map": {
     "source": "ml/attributes_schema.py",
-    "color": [
-      "色系"
-    ],
-    "style": [
-      "风格"
-    ],
-    "pattern": [
-      "图案"
-    ],
-    "sleeve": [
-      "袖长"
-    ],
-    "length": [
-      "衣长"
-    ],
-    "season": [
-      "季节"
-    ],
-    "gender": [
-      "中性"
-    ],
-    "occasion": [
-      "场合",
+    "authority": "core_60d",
+    "core_groups": {
+      "color": 14,
+      "style": 10,
+      "pattern": 7,
+      "sleeve": 4,
+      "length": 3,
+      "season": 4,
+      "gender": 3,
+      "occasion": 8,
+      "material": 7
+    },
+    "extended_vocabularies": [
+      "品类",
+      "版型",
+      "工艺",
+      "搭配",
       "场景"
     ],
-    "material": [
-      "材质"
-    ]
+    "normalization": "tool/wardrobe_assets/attribute_vector.py 将扩展词归一到 60 维核心标签，不新增维度"
+  },
+  "core_schema": {
+    "authority": "ml/attributes_schema.py",
+    "dimensions": 60,
+    "groups": 9,
+    "authoritative": true,
+    "vector_output": "wardrobe_assets/attribute_vectors.jsonl",
+    "encoder": "tool/wardrobe_assets/attribute_vector.py"
   }
 }
