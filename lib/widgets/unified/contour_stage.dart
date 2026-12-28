@@ -130,7 +130,6 @@ class SlotCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final picHeight = width * 0.76;
     return Semantics(
       button: true,
@@ -140,21 +139,17 @@ class SlotCard extends StatelessWidget {
         child: Container(
           width: width,
           decoration: BoxDecoration(
-            color: const Color(0xFFF7F1E8),
+            color: Colors.white,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: highlighted ? const Color(0xFFC96A45) : const Color(0xFFE5D8C6),
+              color: highlighted ? const Color(0xFFC96A45) : const Color(0xFFE8E6E1),
               width: highlighted ? 2 : 1,
             ),
-            boxShadow: [
-              BoxShadow(
-                color: scheme.shadow.withValues(alpha: 0.08),
-                blurRadius: 8,
-                offset: const Offset(0, 3),
-              ),
-            ],
+            boxShadow: highlighted
+                ? const [BoxShadow(color: Color(0x22C96A45), blurRadius: 10, offset: Offset(0, 3))]
+                : null,
           ),
-          padding: const EdgeInsets.all(6),
+          padding: const EdgeInsets.all(4),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -163,29 +158,39 @@ class SlotCard extends StatelessWidget {
                   Container(
                     height: picHeight,
                     width: double.infinity,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEFE6D9),
-                      borderRadius: BorderRadius.circular(9),
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFF7F7F5),
+                      borderRadius: BorderRadius.all(Radius.circular(10)),
                     ),
+                    clipBehavior: Clip.antiAlias,
                     alignment: Alignment.center,
-                    child: _OptionThumb(option: option, size: picHeight),
+                    child: option.assetPath != null
+                        ? Image.asset(
+                            option.assetPath!,
+                            width: picHeight,
+                            height: picHeight,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) =>
+                                _OptionArt(option: option, size: picHeight * 0.8),
+                          )
+                        : _OptionArt(option: option, size: picHeight * 0.8),
                   ),
                   Positioned(
                     right: 4,
                     top: 4,
                     child: Container(
-                      constraints: const BoxConstraints(minWidth: 26, minHeight: 24),
+                      constraints: const BoxConstraints(minWidth: 22, minHeight: 20),
                       padding: const EdgeInsets.symmetric(horizontal: 6),
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: const Color(0xFFC96A45),
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(10),
                       ),
                       child: Text(
                         '${option.countInWardrobe}',
                         style: const TextStyle(
                           color: Colors.white,
-                          fontSize: 14,
+                          fontSize: 12,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -194,12 +199,12 @@ class SlotCard extends StatelessWidget {
                 ],
               ),
               Padding(
-                padding: const EdgeInsets.only(top: 6, bottom: 2),
+                padding: const EdgeInsets.only(top: 4, bottom: 1),
                 child: Text(
                   option.label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                 ),
               ),
             ],
@@ -556,9 +561,9 @@ class _ContourStageState extends State<ContourStage> {
           child: Container(
             width: stageWidth,
             decoration: BoxDecoration(
-              color: widget.center == null ? const Color(0xFFF5EFE6) : Colors.black,
+              color: widget.center == null ? const Color(0xFFF7F7F5) : Colors.black,
               borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: const Color(0xFFEDE2D3)),
+              border: Border.all(color: const Color(0xFFE8E6E1)),
             ),
             child: Stack(
               children: [
@@ -570,8 +575,8 @@ class _ContourStageState extends State<ContourStage> {
                           height: stageHeight * 0.9,
                           child: const CustomPaint(
                             painter: _SilhouettePainter(
-                              fill: Color(0xFFDED4C6),
-                              stroke: Color(0xFFC3B5A2),
+                              fill: Color(0xFFF1F0EC),
+                              stroke: Color(0xFFDDDAD2),
                             ),
                           ),
                         ),
@@ -592,28 +597,11 @@ class _ContourStageState extends State<ContourStage> {
     return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
-              child: Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      '今天穿这套',
-                      style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF1E9DE),
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: Text(
-                      '${c.tier.label} · 离线可用',
-                      style: const TextStyle(fontSize: 12, color: Color(0xFF6E655C)),
-                    ),
-                  ),
-                ],
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 8, 20, 4),
+              child: Text(
+                '今天穿这套',
+                style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700),
               ),
             ),
             Expanded(child: stage),
@@ -730,7 +718,7 @@ class _ContourStageState extends State<ContourStage> {
                   if (!big)
                     Expanded(
                       child: Text(
-                        '这套有 ${c.ownedCategoryCount}/${OutfitSlot.values.length} 个品类你至少有一件',
+                        '已按你的衣橱搭配 · ${c.ownedCategoryCount}/${OutfitSlot.values.length} 类有货',
                         style: TextStyle(fontSize: 14, color: scheme.onSurfaceVariant),
                       ),
                     ),
@@ -862,7 +850,21 @@ class _DetailRow extends StatelessWidget {
       child: Row(
         children: [
           _OptionThumb(option: option, size: 52),
-          const SizedBox(width: 12),
+          if (option.detailAssetPath != null) ...[
+            const SizedBox(width: 6),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.asset(
+                option.detailAssetPath!,
+                width: 44,
+                height: 44,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+              ),
+            ),
+            const SizedBox(width: 8),
+          ] else
+            const SizedBox(width: 18),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
