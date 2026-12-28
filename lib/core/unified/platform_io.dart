@@ -24,6 +24,7 @@ class SqlitePreferencesStorage implements UnifiedStorage {
 
   static const String _stateKey = 'unified_outfit_state';
   static const String _turnsKey = 'unified_outfit_turns';
+  static const String _wornKey = 'unified_outfit_worn_log';
 
   Future<Map<String, String>> _read() async {
     try {
@@ -31,7 +32,7 @@ class SqlitePreferencesStorage implements UnifiedStorage {
       final rows = await db.query(
         'local_preferences',
         columns: ['id', 'value'],
-        where: "id IN ('$_stateKey', '$_turnsKey')",
+        where: "id IN ('$_stateKey', '$_turnsKey', '$_wornKey')",
       );
       return {for (final r in rows) r['id'] as String: r['value'] as String};
     } catch (_) {
@@ -97,6 +98,22 @@ class SqlitePreferencesStorage implements UnifiedStorage {
       ];
     } catch (_) {
       return [];
+    }
+  }
+
+  @override
+  Future<void> saveWornLog(List<String> log) async {
+    await _write(_wornKey, jsonEncode(log.take(60).toList()));
+  }
+
+  @override
+  Future<List<String>> loadWornLog() async {
+    final raw = (await _read())[_wornKey];
+    if (raw == null || raw.isEmpty) return const [];
+    try {
+      return (jsonDecode(raw) as List<dynamic>).map((e) => e as String).toList();
+    } catch (_) {
+      return const [];
     }
   }
 }

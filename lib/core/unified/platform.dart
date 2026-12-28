@@ -46,12 +46,17 @@ abstract class UnifiedStorage {
   Future<OutfitState?> loadState();
   Future<void> appendTurn(ChatTurn turn);
   Future<List<ChatTurn>> loadTurns();
+
+  /// 穿着/洗护周期记录（本机，格式 "yyyy-MM-dd|slotIndexes"）。
+  Future<void> saveWornLog(List<String> log) async {}
+  Future<List<String>> loadWornLog() async => const [];
 }
 
 /// 内存实现：Web 首版与单元测试兜底，零平台依赖。
 class InMemoryUnifiedStorage implements UnifiedStorage {
   OutfitState? _state;
   final List<ChatTurn> _turns = [];
+  List<String> _wornLog = [];
 
   @override
   Future<void> saveState(OutfitState state) async {
@@ -68,6 +73,14 @@ class InMemoryUnifiedStorage implements UnifiedStorage {
 
   @override
   Future<List<ChatTurn>> loadTurns() async => List.unmodifiable(_turns);
+
+  @override
+  Future<void> saveWornLog(List<String> log) async {
+    _wornLog = List.unmodifiable(log);
+  }
+
+  @override
+  Future<List<String>> loadWornLog() async => List.unmodifiable(_wornLog);
 }
 
 /// 真实衣橱「小数字」数据源：返回每个部位在衣橱中的件数。

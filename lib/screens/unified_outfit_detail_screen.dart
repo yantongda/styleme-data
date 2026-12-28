@@ -58,6 +58,12 @@ class _UnifiedOutfitDetailScreenState
                       const SizedBox(height: 4),
                       Text('${OutfitSlot.values.length} 个部位 · ${c.ownedCategoryCount} 类你衣橱里有货',
                           style: const TextStyle(fontSize: 14, color: Color(0xFF6E655C))),
+                      if (c.wearCountToday > 0)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text('今天已确认 ${c.wearCountToday} 次',
+                              style: const TextStyle(fontSize: 12, color: Color(0xFFC96A45))),
+                        ),
                       const SizedBox(height: 12),
                       SizedBox(
                         height: 92,
@@ -76,6 +82,27 @@ class _UnifiedOutfitDetailScreenState
                   ),
                 ),
                 const SizedBox(height: 16),
+                if (c.laundryDue) ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFBEDE5),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFF0CBB8)),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(child: Text(c.laundryHint,
+                            style: const TextStyle(fontSize: 14, color: Color(0xFF8E4729)))),
+                        TextButton(
+                          onPressed: c.markLaundryDone,
+                          child: const Text('已洗好', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 for (final slot in OutfitSlot.values) ...[
                   _DetailItem(
                     slot: slot,
@@ -96,10 +123,15 @@ class _UnifiedOutfitDetailScreenState
                 ],
                 const SizedBox(height: 8),
                 FilledButton(
-                  onPressed: () {
-                    c.confirm();
-                    Navigator.of(context).pop();
-                  },
+                onPressed: () {
+                  c.confirm();
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('已记入今天穿过 · 第 ${c.wearCountToday} 次')),
+                    );
+                  }
+                  Navigator.of(context).pop();
+                },
                   style: FilledButton.styleFrom(
                     backgroundColor: const Color(0xFFC96A45),
                     minimumSize: const Size.fromHeight(54),

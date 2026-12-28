@@ -44,7 +44,8 @@ final unifiedBootstrapProvider = FutureProvider<void>((ref) async {
   final storage = port.createStorage();
   final state = await storage.loadState();
   final turns = await storage.loadTurns();
-  if (state != null || turns.isNotEmpty) {
-    controller.restore(state: state, turns: turns);
+  final wornLog = await storage.loadWornLog();
+  if (state != null || turns.isNotEmpty || wornLog.isNotEmpty) {
+    controller.restore(state: state, turns: turns, wornLog: wornLog);
   }
 });

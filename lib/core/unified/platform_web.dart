@@ -86,6 +86,7 @@ class WebWardrobeStore {
 class WebLocalStorage implements UnifiedStorage {
   static const String _stateKey = 'unified_outfit_state';
   static const String _turnsKey = 'unified_outfit_turns';
+  static const String _wornKey = 'unified_outfit_worn_log';
 
   @override
   Future<void> saveState(OutfitState state) async {
@@ -133,6 +134,24 @@ class WebLocalStorage implements UnifiedStorage {
       ];
     } catch (_) {
       return [];
+    }
+  }
+
+  @override
+  Future<void> saveWornLog(List<String> log) async {
+    try {
+      html.window.localStorage[_wornKey] = jsonEncode(log.take(60).toList());
+    } catch (_) {}
+  }
+
+  @override
+  Future<List<String>> loadWornLog() async {
+    final raw = html.window.localStorage[_wornKey];
+    if (raw == null || raw.isEmpty) return const [];
+    try {
+      return (jsonDecode(raw) as List<dynamic>).map((e) => e as String).toList();
+    } catch (_) {
+      return const [];
     }
   }
 }

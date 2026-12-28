@@ -31,6 +31,7 @@ class UnifiedOutfitController extends ChangeNotifier {
   final List<ChatTurn> _turns = [];
   final Set<OutfitSlot> _changed = {};
   final List<OutfitState> _history = [];
+  final List<String> _wornLog = [];
   OutfitSlot? _requestedCandidate;
   Future<void> _persistChain = Future.value();
 
@@ -59,12 +60,17 @@ class UnifiedOutfitController extends ChangeNotifier {
   }
 
   /// 从本地存储恢复上次陈列与对话（不触发监听副作用）。
-  void restore({OutfitState? state, List<ChatTurn>? turns}) {
+  void restore({OutfitState? state, List<ChatTurn>? turns, List<String>? wornLog}) {
     if (state != null) _state = state;
     if (turns != null && turns.isNotEmpty) {
       _turns
         ..clear()
         ..addAll(turns);
+    }
+    if (wornLog != null) {
+      _wornLog
+        ..clear()
+        ..addAll(wornLog);
     }
     notifyListeners();
   }
@@ -73,6 +79,22 @@ class UnifiedOutfitController extends ChangeNotifier {
   InferenceTier get tier => backend.tier;
   List<ChatTurn> get turns => List.unmodifiable(_turns);
   Set<OutfitSlot> get changed => Set.unmodifiable(_changed);
+  List<String> get wornLog => List.unmodifiable(_wornLog);
+
+  /// 今天点头确认过几次（同一套同日只记一次）。
+  int get wearCountToday => _wornLog.where((e) => e.startsWith(_dayKey())).length;
+
+  /// 按 60 维/单品轮换计算洗护周期：某部位累计换过 3 个不同单品即提醒清洗。
+  static const int laundryThreshold = 3;
+  bool get laundryDue => _wornLog.length >= laundryThreshold;
+  String get laundryHint {
+    if (!laundryDue) return '';
+    return '已穿过 ${_wornLog.length} 次，换下的衣服该洗了';
+  }
+
+  String _dayKey() => DateTime.now().toIso8601String().substring(0, 10);
+  String _entry(OutfitState s) =>
+      '${_dayKey()}|${OutfitSlot.values.map((slot) => s.indexOf(slot)).join(",")}';
 
   OutfitOption optionOf(OutfitSlot slot) => _state.optionOf(slot, catalog);
   int countOf(OutfitSlot slot) => optionOf(slot).countInWardrobe;
@@ -136,8 +158,32 @@ class UnifiedOutfitController extends ChangeNotifier {
   void confirm() {
     const turn = ChatTurn(role: 'me', text: 'OK，就穿这套');
     _turns.add(turn);
+    final entry = _entry(_state);
+    if (!_wornLog.contains(entry)) {
+      _wornLog.add(entry);
+      if (_wornLog.length > 60) _wornLog.removeAt(0);
+      _persistWornLog();
+    }
     notifyListeners();
     _persist(turn);
+  }
+
+  void markLaundryDone() {
+    _wornLog.clear();
+    _persistWornLog();
+    const turn = ChatTurn(role: 'ai', text: '洗好了，新一轮从今天重新记。');
+    _turns.add(turn);
+    notifyListeners();
+    _persist(turn);
+  }
+
+  void _persistWornLog() {
+    final store = storage;
+    if (store == null) return;
+    final log = List<String>.from(_wornLog);
+    _persistChain = _persistChain.then((_) async {
+      await store.saveWornLog(log);
+    }).catchError((_) {});
   }
 
   void _persist(ChatTurn? turn) {
