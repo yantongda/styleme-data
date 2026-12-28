@@ -34,6 +34,13 @@ def build_alias_map(tax):
 
 def normalize(group, data, alias, tax):
     out = {}
+    vocab = tax.get("vocabularies", {})
+    group_name = {
+        "by_style": "风格", "by_category": "品类", "by_color": "色系",
+        "by_material": "材质", "by_fit": "版型", "by_craft": "工艺",
+        "by_pattern": "图案", "by_season": "季节", "by_occasion": "场合",
+    }.get(group)
+    allowed = set(vocab.get(group_name, [])) if group_name else set()
     for k, v in data.items():
         key = str(k)
         if group == "by_style":
@@ -43,14 +50,11 @@ def normalize(group, data, alias, tax):
                   "bag": "包", "accessory": "配饰"}.get(key.lower())
             if cn:
                 key = cn
-        elif group == "by_color":
-            # 色系按 taxonomy 中出现的标准色名归一，未命中保留原值
-            known = {s.get("color", "") for s in tax["styles"]}
-            if key not in known:
-                for c in known:
-                    if c and (c in key or key in c):
-                        key = c
-                        break
+        elif allowed and key not in allowed:
+            for c in sorted(allowed):
+                if c and key in c:
+                    key = c
+                    break
         out[key] = out.get(key, 0) + int(v)
     return out
 
@@ -65,12 +69,15 @@ def main():
     raw = json.load(open(args.inp, encoding="utf-8"))
     alias = build_alias_map(tax)
     result = {"taxonomy_version": tax["version"], "total": int(raw.get("total", 0))}
-    for group in ("by_style", "by_category", "by_color"):
+    groups = ["by_style", "by_category", "by_color"] + [
+        "by_" + g for g in ("material", "fit", "craft", "pattern", "season", "occasion")
+    ]
+    for group in groups:
         result[group] = normalize(group, raw.get(group, {}), alias, tax)
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
     json.dump(result, open(args.out, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
     print("normalized to v%s -> %s" % (tax["version"], args.out))
-    for g in ("by_style", "by_category", "by_color"):
+    for g in groups:
         print(" ", g, result[g])
 
 

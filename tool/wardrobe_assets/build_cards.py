@@ -96,17 +96,13 @@ def draw_card(row, total=40, tag_counts=None):
     d.text((W - 150, 524), "¥ ___ 占位", font=f(14), fill=SUB)
     # 衣橱件数 · 按标签分（只显示与当前卡片相关的标签计数）
     tc = tag_counts or {}
-    total_n = tc.get("total", 0)
-    by_style = tc.get("by_style", {})
-    by_category = tc.get("by_category", {})
-    by_color = tc.get("by_color", {})
-    parts = ["衣橱 %d 件" % total_n]
-    if row["风格"] in by_style:
-        parts.append("%s %d" % (row["风格"], by_style[row["风格"]]))
-    if row["品类"] in by_category:
-        parts.append("%s %d" % (row["品类"], by_category[row["品类"]]))
-    if row["色系"] in by_color:
-        parts.append("%s %d" % (row["色系"], by_color[row["色系"]]))
+    parts = ["衣橱 %d 件" % tc.get("total", 0)]
+    for key in ("风格", "品类", "色系", "材质", "版型", "工艺"):
+        counts = tc.get("by_" + {"风格": "style", "品类": "category", "色系": "color",
+                                 "材质": "material", "版型": "fit", "工艺": "craft"}[key], {})
+        val = row.get(key, "")
+        if val and val in counts:
+            parts.append("%s %d" % (val, counts[val]))
     d.text((20, 562), " · ".join(parts), font=f(13, True), fill=ACCENT)
     return im
 
@@ -114,9 +110,11 @@ def draw_card(row, total=40, tag_counts=None):
 def draw_tag_summary(tag_counts, path):
     tc = tag_counts or {}
     W = 620
-    groups = [("风格标签", tc.get("by_style", {})),
-              ("品类标签", tc.get("by_category", {})),
-              ("色系标签", tc.get("by_color", {}))]
+    groups = [(label + "标签", tc.get("by_" + key, {})) for label, key in [
+        ("风格", "style"), ("品类", "category"), ("色系", "color"),
+        ("材质", "material"), ("版型", "fit"), ("工艺", "craft"),
+        ("图案", "pattern"), ("季节", "season"), ("场合", "occasion"),
+    ] if tc.get("by_" + key)]
     H = 90 + sum(40 + len(d) * 30 for _, d in groups)
     im = Image.new("RGB", (W, H), "#EFEDEA")
     d = ImageDraw.Draw(im)

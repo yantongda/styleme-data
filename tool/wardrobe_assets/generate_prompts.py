@@ -28,6 +28,11 @@ def main():
     suffix = tax["detail_suffix"]
 
     rows, prompts = [], []
+    old_status = {}
+    old_csv = os.path.join(ASSETS, "items.csv")
+    if os.path.exists(old_csv):
+        for r in csv.DictReader(open(old_csv, encoding="utf-8-sig")):
+            old_status[r["编号"]] = r.get("状态", "待生成")
     for s in styles:
         sdir = os.path.join(ASSETS, s["name"])
         items = tax["items"].get(s["id"], {})
@@ -46,13 +51,15 @@ def main():
                 "dir": os.path.relpath(cdir, ROOT).replace("\\", "/"),
                 "main_file": code + "_main.png", "detail_file": code + "_detail.png",
             })
+            gen_path = os.path.join(cdir, code + "_main.png")
             rows.append({
                 "编号": code, "风格": s["name"], "品类": cat, "品名": name,
                 "材质": material, "版型": fit, "工艺": craft, "色系": color_name,
                 "色号": s.get("hex", "#CCCCCC"), "搭配": pairing, "场景": scene,
                 "主图路径": os.path.join(cdir, code + "_main.png"),
                 "特写路径": os.path.join(cdir, code + "_detail.png"),
-                "状态": "待生成", "标签版本": ver,
+                "状态": "已生成" if os.path.exists(gen_path) else old_status.get(code, "待生成"),
+                "标签版本": ver,
             })
     with open(os.path.join(ASSETS, "items.csv"), "w", encoding="utf-8-sig", newline="") as f:
         w = csv.DictWriter(f, fieldnames=FIELDS)
