@@ -5,6 +5,7 @@
 输出：assets/gallery/ + lib/core/unified/generated_asset_manifest.dart
 """
 import csv
+import json
 import os
 from PIL import Image
 
@@ -12,6 +13,7 @@ ROOT = r"D:\StyleMe"
 CSV = os.path.join(ROOT, "wardrobe_assets", "items.csv")
 GALLERY = os.path.join(ROOT, "assets", "gallery")
 OUT = os.path.join(ROOT, "lib", "core", "unified", "generated_asset_manifest.dart")
+VECTORS = os.path.join(ROOT, "wardrobe_assets", "attribute_vectors.jsonl")
 CAT_CODE = {"上衣": "Top", "下装": "Bottom", "外套": "Outer", "鞋": "Shoes", "包": "Bag"}
 SIZE = 512
 
@@ -69,6 +71,18 @@ def main():
     lines += ["};", "", "const Map<String, String> kAuthorizedDetailImages = <String, String>{"]
     for k in sorted(detail_map):
         lines.append("  '%s': %s," % (k, const_name(k, "Detail")))
+    lines += ["};", ""]
+    # 60 维核心标签（来自 attribute_vectors.jsonl）
+    labels_by_code = {}
+    if os.path.exists(VECTORS):
+        for line in open(VECTORS, encoding="utf-8"):
+            o = json.loads(line)
+            labels_by_code[o["id"]] = o.get("labels", [])
+    lines += ["// 60 维多标签核心（ml/attributes_schema.py）命中的显著标签",
+              "const Map<String, List<String>> kAuthorizedCoreLabels = <String, List<String>>{"]
+    for k in sorted(labels_by_code):
+        vals = ", ".join("'%s'" % v for v in labels_by_code[k])
+        lines.append("  '%s': <String>[%s]," % (k, vals))
     lines += ["};", ""]
     with open(OUT, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))

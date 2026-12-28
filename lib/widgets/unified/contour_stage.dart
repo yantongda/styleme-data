@@ -14,6 +14,7 @@ import '../../core/unified/controller.dart';
 import '../../core/unified/slot.dart';
 import '../../core/unified/voice_input.dart';
 import '../../core/unified/voice_output.dart';
+import '../../screens/unified_outfit_detail_screen.dart';
 
 /// 中心区域绘制器：立裁人台风格的柔光无脸人形，仅作视觉锚点，不遮挡。
 ///
@@ -459,7 +460,6 @@ class _ContourStageState extends State<ContourStage> {
   bool _listening = false;
   String _partial = '';
   bool _voiceHandled = false;
-  bool _speakEnabled = true;
 
   @override
   void dispose() {
@@ -479,7 +479,7 @@ class _ContourStageState extends State<ContourStage> {
     _input.clear();
     _candidatesFor = null;
     final reply = await widget.controller.send(text);
-    if (_speakEnabled && reply.text.isNotEmpty) {
+    if (reply.text.isNotEmpty) {
       unawaited((widget.voiceOutput ?? unifiedVoiceOutput).speak(reply.text));
     }
     if (mounted) setState(() {});
@@ -487,62 +487,18 @@ class _ContourStageState extends State<ContourStage> {
 
   void _showDetail() {
     final c = widget.controller;
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: const Color(0xFFFAF6F0),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    c.confirm();
+    Navigator.of(context)
+        .push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => UnifiedOutfitDetailScreen(controller: c),
       ),
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    const Expanded(
-                      child: Text('这一身明细', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
-                    ),
-                    IconButton(
-                      onPressed: () => setState(() => _speakEnabled = !_speakEnabled),
-                      tooltip: _speakEnabled ? '关闭语音播报' : '开启语音播报',
-                      icon: Icon(
-                        _speakEnabled ? Icons.volume_up_rounded : Icons.volume_off_rounded,
-                        color: const Color(0xFF6E655C),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                const Text('由你自己定 · 数据只存在本机', style: TextStyle(fontSize: 14, color: Color(0xFF6E655C))),
-                const SizedBox(height: 14),
-                for (final slot in OutfitSlot.values) ...[
-                  _DetailRow(slot: slot, option: c.optionOf(slot)),
-                  const SizedBox(height: 8),
-                ],
-                const SizedBox(height: 8),
-                SizedBox(
-                  height: 50,
-                  child: OutlinedButton(
-                    onPressed: () => Navigator.of(sheetContext).pop(),
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: const Color(0xFFF1E9DE),
-                      foregroundColor: const Color(0xFF2B2622),
-                      side: const BorderSide(color: Color(0xFFE2D5C5)),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                    ),
-                    child: const Text('返回', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
+    )
+        .then((_) {
+      if (!mounted) return;
+      final requested = c.consumeRequestedCandidate();
+      if (requested != null) setState(() => _candidatesFor = requested);
+    });
   }
 
   Future<void> _toggleVoice() async {
@@ -750,7 +706,6 @@ class _ContourStageState extends State<ContourStage> {
                       height: 54,
                       child: FilledButton(
                         onPressed: () {
-                          widget.controller.confirm();
                           widget.onConfirm?.call();
                           _showDetail();
                         },
@@ -885,61 +840,3 @@ class _ContourStageState extends State<ContourStage> {
 }
 
 const double pi = 3.1415926535897932;
-
-class _DetailRow extends StatelessWidget {
-  const _DetailRow({required this.slot, required this.option});
-
-  final OutfitSlot slot;
-  final OutfitOption option;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFEDE4D8)),
-      ),
-      child: Row(
-        children: [
-          _OptionThumb(option: option, size: 52),
-          if (option.detailAssetPath != null) ...[
-            const SizedBox(width: 6),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: Image.asset(
-                option.detailAssetPath!,
-                width: 44,
-                height: 44,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-              ),
-            ),
-            const SizedBox(width: 8),
-          ] else
-            const SizedBox(width: 18),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(option.label, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-                Text('${slot.label} · 衣柜 · 洗护与位置见明细',
-                    style: const TextStyle(fontSize: 14, color: Color(0xFF6E655C))),
-              ],
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF1E9DE),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Text('${option.countInWardrobe} 件',
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Color(0xFFC96A45))),
-          ),
-        ],
-      ),
-    );
-  }
-}

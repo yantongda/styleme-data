@@ -35,6 +35,7 @@ class OutfitOption {
     this.art = 'rect',
     this.assetPath,
     this.detailAssetPath,
+    this.code,
   });
 
   final String label;
@@ -48,6 +49,9 @@ class OutfitOption {
   /// 同款纯微距特写路径；有则在明细页展示细节小窗。
   final String? detailAssetPath;
 
+  /// 对应图鉴编号（如 01-上衣），用于查 60 维核心标签。
+  final String? code;
+
   OutfitOption copyWith({int? countInWardrobe}) => OutfitOption(
         label: label,
         countInWardrobe: countInWardrobe ?? this.countInWardrobe,
@@ -55,6 +59,7 @@ class OutfitOption {
         art: art,
         assetPath: assetPath,
         detailAssetPath: detailAssetPath,
+        code: code,
       );
 }
 
@@ -167,15 +172,15 @@ Map<OutfitSlot, SlotCandidates> defaultDemoCatalog() => {
       OutfitSlot.top: const SlotCandidates(
         slot: OutfitSlot.top,
         options: [
-          OutfitOption(label: '羊毛混纺西装马甲', countInWardrobe: 2, colorValue: 0xFFF6EFE3, art: 'knit', assetPath: kAsset01TopMain, detailAssetPath: kAsset01TopDetail),
-          OutfitOption(label: '亚麻方领衬衫', countInWardrobe: 3, colorValue: 0xFFF1E9DA, art: 'knit', assetPath: kAsset02TopMain, detailAssetPath: kAsset02TopDetail),
-          OutfitOption(label: '重磅水洗牛仔夹克', countInWardrobe: 1, colorValue: 0xFF3C5473, art: 'knit', assetPath: kAsset03TopMain),
+          OutfitOption(label: '羊毛混纺西装马甲', countInWardrobe: 2, colorValue: 0xFFF6EFE3, art: 'knit', assetPath: kAsset01TopMain, detailAssetPath: kAsset01TopDetail, code: '01-上衣'),
+          OutfitOption(label: '亚麻方领衬衫', countInWardrobe: 3, colorValue: 0xFFF1E9DA, art: 'knit', assetPath: kAsset02TopMain, detailAssetPath: kAsset02TopDetail, code: '02-上衣'),
+          OutfitOption(label: '重磅水洗牛仔夹克', countInWardrobe: 1, colorValue: 0xFF3C5473, art: 'knit', assetPath: kAsset03TopMain, code: '03-上衣'),
         ],
       ),
       OutfitSlot.bottom: const SlotCandidates(
         slot: OutfitSlot.bottom,
         options: [
-          OutfitOption(label: '高腰阔腿西裤', countInWardrobe: 1, colorValue: 0xFFB9B2A6, art: 'pants', assetPath: kAsset01BottomMain, detailAssetPath: kAsset01BottomDetail),
+          OutfitOption(label: '高腰阔腿西裤', countInWardrobe: 1, colorValue: 0xFFB9B2A6, art: 'pants', assetPath: kAsset01BottomMain, detailAssetPath: kAsset01BottomDetail, code: '01-下装'),
           OutfitOption(label: '卡其休闲裤', countInWardrobe: 2, colorValue: 0xFFBFA47A, art: 'pants'),
           OutfitOption(label: '灰色运动裤', countInWardrobe: 2, colorValue: 0xFF8C8C8C, art: 'pants'),
         ],
@@ -183,7 +188,7 @@ Map<OutfitSlot, SlotCandidates> defaultDemoCatalog() => {
       OutfitSlot.shoes: const SlotCandidates(
         slot: OutfitSlot.shoes,
         options: [
-          OutfitOption(label: '圆头玛丽珍平底鞋', countInWardrobe: 2, colorValue: 0xFFB98A63, art: 'shoes', assetPath: kAsset02ShoesMain, detailAssetPath: kAsset02ShoesDetail),
+          OutfitOption(label: '圆头玛丽珍平底鞋', countInWardrobe: 2, colorValue: 0xFFB98A63, art: 'shoes', assetPath: kAsset02ShoesMain, detailAssetPath: kAsset02ShoesDetail, code: '02-鞋'),
           OutfitOption(label: '米白平底鞋', countInWardrobe: 1, colorValue: 0xFFDDD3C3, art: 'shoes'),
           OutfitOption(label: '黑色短靴', countInWardrobe: 1, colorValue: 0xFF33302E, art: 'shoes'),
         ],
@@ -191,7 +196,7 @@ Map<OutfitSlot, SlotCandidates> defaultDemoCatalog() => {
       OutfitSlot.bag: const SlotCandidates(
         slot: OutfitSlot.bag,
         options: [
-          OutfitOption(label: '复古皮革邮差包', countInWardrobe: 1, colorValue: 0xFF8B5A3C, art: 'bag', assetPath: kAsset03BagMain, detailAssetPath: kAsset03BagDetail),
+          OutfitOption(label: '复古皮革邮差包', countInWardrobe: 1, colorValue: 0xFF8B5A3C, art: 'bag', assetPath: kAsset03BagMain, detailAssetPath: kAsset03BagDetail, code: '03-包'),
           OutfitOption(label: '褶皱帆布手拎包', countInWardrobe: 1, colorValue: 0xFFF1E9DA, art: 'bag'),
           OutfitOption(label: '结构感托特包', countInWardrobe: 0, colorValue: 0xFFB9B2A6, art: 'bag'),
         ],

@@ -31,6 +31,7 @@ class UnifiedOutfitController extends ChangeNotifier {
   final List<ChatTurn> _turns = [];
   final Set<OutfitSlot> _changed = {};
   final List<OutfitState> _history = [];
+  OutfitSlot? _requestedCandidate;
   Future<void> _persistChain = Future.value();
 
   /// 平台适配层载入真实衣橱小数字/目录后替换演示目录。
@@ -43,6 +44,18 @@ class UnifiedOutfitController extends ChangeNotifier {
   void setBackend(InferenceBackend next) {
     backend = next;
     notifyListeners();
+  }
+
+  /// 明细页请求「换一件」：返回陈列页后自动展开该格候选。
+  void requestCandidate(OutfitSlot slot) {
+    _requestedCandidate = slot;
+    notifyListeners();
+  }
+
+  OutfitSlot? consumeRequestedCandidate() {
+    final slot = _requestedCandidate;
+    _requestedCandidate = null;
+    return slot;
   }
 
   /// 从本地存储恢复上次陈列与对话（不触发监听副作用）。
