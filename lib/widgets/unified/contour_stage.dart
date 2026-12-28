@@ -168,7 +168,7 @@ class SlotCard extends StatelessWidget {
                       borderRadius: BorderRadius.circular(9),
                     ),
                     alignment: Alignment.center,
-                    child: _OptionArt(option: option, size: picHeight * 0.8),
+                    child: _OptionThumb(option: option, size: picHeight),
                   ),
                   Positioned(
                     right: 4,
@@ -225,6 +225,32 @@ class _OptionArt extends StatelessWidget {
       height: size,
       child: CustomPaint(painter: _OptionArtPainter(option: option, color: color)),
     );
+  }
+}
+
+/// 授权图优先，未生成时回退色块示意图。
+class _OptionThumb extends StatelessWidget {
+  const _OptionThumb({required this.option, required this.size});
+
+  final OutfitOption option;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final path = option.assetPath;
+    if (path != null && path.isNotEmpty) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: Image.asset(
+          path,
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => _OptionArt(option: option, size: size * 0.8),
+        ),
+      );
+    }
+    return _OptionArt(option: option, size: size * 0.8);
   }
 }
 
@@ -802,7 +828,7 @@ class _ContourStageState extends State<ContourStage> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      _OptionArt(option: options[i], size: 30),
+                      _OptionThumb(option: options[i], size: 34),
                       Text('${options[i].countInWardrobe} 件',
                           style: const TextStyle(fontSize: 12, color: Color(0xFF6E655C))),
                     ],
@@ -835,7 +861,7 @@ class _DetailRow extends StatelessWidget {
       ),
       child: Row(
         children: [
-          _OptionArt(option: option, size: 52),
+          _OptionThumb(option: option, size: 52),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
