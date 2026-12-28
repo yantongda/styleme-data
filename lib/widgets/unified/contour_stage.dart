@@ -15,7 +15,10 @@ import '../../core/unified/slot.dart';
 import '../../core/unified/voice_input.dart';
 import '../../core/unified/voice_output.dart';
 
-/// 中心区域绘制器：无脸人形轮廓，仅作视觉锚点，不遮挡。
+/// 中心区域绘制器：立裁人台风格的柔光无脸人形，仅作视觉锚点，不遮挡。
+///
+/// 与授权平铺图共享 #F7F7F5 拍摄底与柔和底部投影；
+/// 渐变体块 + 中轴/肩/腰裁剪线让形体有质感但不抢授权单品。
 class _SilhouettePainter extends CustomPainter {
   const _SilhouettePainter({required this.fill, required this.stroke});
 
@@ -24,86 +27,137 @@ class _SilhouettePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = fill
-      ..style = PaintingStyle.fill;
-    final line = Paint()
-      ..color = stroke
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.8
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
     final w = size.width;
     final h = size.height;
     final cx = w / 2;
 
-    // 头 / 颈（柔和椭圆 + 圆角颈）
+    // 柔和渐变体块（左上受光、右下微暗），与窗光拍摄层一致
+    final bodyPaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          fill,
+          Color.lerp(fill, stroke, 0.35) ?? fill,
+          Color.lerp(fill, stroke, 0.75) ?? stroke,
+        ],
+      ).createShader(Rect.fromLTWH(0, 0, w, h));
+    final line = Paint()
+      ..color = stroke.withValues(alpha: 0.85)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.25
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final seam = Paint()
+      ..color = stroke.withValues(alpha: 0.55)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.9;
+
+    // 底部柔和椭圆投影（与授权图「极淡底部投影」呼应）
+    final shadowPaint = Paint()
+      ..color = stroke.withValues(alpha: 0.14)
+      ..style = PaintingStyle.fill;
     canvas.drawOval(
-      Rect.fromLTWH(cx - w * 0.155, h * 0.025, w * 0.31, h * 0.108),
-      paint..style = PaintingStyle.fill,
+      Rect.fromLTWH(cx - w * 0.34, h * 0.955, w * 0.68, h * 0.024),
+      shadowPaint,
     );
-    canvas.drawOval(
-      Rect.fromLTWH(cx - w * 0.155, h * 0.025, w * 0.31, h * 0.108),
-      line,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(cx - w * 0.062, h * 0.125, w * 0.124, h * 0.058),
-        const Radius.circular(8),
-      ),
-      paint,
-    );
-    // 躯干（肩线用二次贝塞尔过渡，腰身自然收窄）
-    final torso = Path()
-      ..moveTo(cx - w * 0.28, h * 0.205)
-      ..quadraticBezierTo(cx - w * 0.24, h * 0.178, cx - w * 0.16, h * 0.18)
-      ..lineTo(cx + w * 0.16, h * 0.18)
-      ..quadraticBezierTo(cx + w * 0.24, h * 0.178, cx + w * 0.28, h * 0.205)
-      ..quadraticBezierTo(cx + w * 0.245, h * 0.37, cx + w * 0.205, h * 0.555)
-      ..lineTo(cx - w * 0.205, h * 0.555)
-      ..quadraticBezierTo(cx - w * 0.245, h * 0.37, cx - w * 0.28, h * 0.205)
+
+    // 头：略收窄的柔和椭圆，无五官
+    final head = Rect.fromLTWH(cx - w * 0.135, h * 0.035, w * 0.27, h * 0.098);
+    canvas.drawOval(head, bodyPaint);
+    canvas.drawOval(head, line);
+
+    // 颈：自然收窄并过渡到肩
+    final neck = Path()
+      ..moveTo(cx - w * 0.055, h * 0.122)
+      ..quadraticBezierTo(cx - w * 0.052, h * 0.155, cx - w * 0.085, h * 0.178)
+      ..lineTo(cx + w * 0.085, h * 0.178)
+      ..quadraticBezierTo(cx + w * 0.052, h * 0.155, cx + w * 0.055, h * 0.122)
       ..close();
-    canvas.drawPath(torso, paint);
+    canvas.drawPath(neck, bodyPaint);
+
+    // 躯干：自然肩线 → 收腰 → 缓和臀线（立裁人台比例）
+    final torso = Path()
+      ..moveTo(cx - w * 0.255, h * 0.215)
+      ..quadraticBezierTo(cx - w * 0.22, h * 0.18, cx - w * 0.11, h * 0.178)
+      ..lineTo(cx + w * 0.11, h * 0.178)
+      ..quadraticBezierTo(cx + w * 0.22, h * 0.18, cx + w * 0.255, h * 0.215)
+      ..quadraticBezierTo(cx + w * 0.225, h * 0.31, cx + w * 0.175, h * 0.395)
+      ..quadraticBezierTo(cx + w * 0.155, h * 0.43, cx + w * 0.205, h * 0.545)
+      ..lineTo(cx - w * 0.205, h * 0.545)
+      ..quadraticBezierTo(cx - w * 0.155, h * 0.43, cx - w * 0.175, h * 0.395)
+      ..quadraticBezierTo(cx - w * 0.225, h * 0.31, cx - w * 0.255, h * 0.215)
+      ..close();
+    canvas.drawPath(torso, bodyPaint);
     canvas.drawPath(torso, line);
-    // 双臂（圆润肩与手腕）
+
+    // 双臂：自然下垂、手腕略收
     for (final dir in [-1.0, 1.0]) {
       final arm = Path()
-        ..moveTo(cx + dir * w * 0.275, h * 0.205)
-        ..quadraticBezierTo(cx + dir * w * 0.36, h * 0.215, cx + dir * w * 0.365, h * 0.27)
-        ..quadraticBezierTo(cx + dir * w * 0.355, h * 0.42, cx + dir * w * 0.33, h * 0.535)
-        ..quadraticBezierTo(cx + dir * w * 0.29, h * 0.555, cx + dir * w * 0.255, h * 0.525)
-        ..quadraticBezierTo(cx + dir * w * 0.265, h * 0.36, cx + dir * w * 0.275, h * 0.205)
+        ..moveTo(cx + dir * w * 0.25, h * 0.212)
+        ..quadraticBezierTo(cx + dir * w * 0.325, h * 0.22, cx + dir * w * 0.335, h * 0.29)
+        ..quadraticBezierTo(cx + dir * w * 0.32, h * 0.42, cx + dir * w * 0.295, h * 0.52)
+        ..quadraticBezierTo(cx + dir * w * 0.27, h * 0.545, cx + dir * w * 0.25, h * 0.515)
+        ..quadraticBezierTo(cx + dir * w * 0.255, h * 0.38, cx + dir * w * 0.25, h * 0.212)
         ..close();
-      canvas.drawPath(arm, paint);
+      canvas.drawPath(arm, bodyPaint);
       canvas.drawPath(arm, line);
     }
-    // 双腿（自然收至脚踝）
+
+    // 双腿：修长、自然微分开
     for (final dir in [-1.0, 1.0]) {
       final leg = Path()
-        ..moveTo(cx + dir * w * 0.018, h * 0.55)
-        ..lineTo(cx + dir * w * 0.195, h * 0.55)
-        ..quadraticBezierTo(cx + dir * w * 0.18, h * 0.76, cx + dir * w * 0.165, h * 0.925)
+        ..moveTo(cx + dir * w * 0.022, h * 0.545)
+        ..lineTo(cx + dir * w * 0.185, h * 0.545)
+        ..quadraticBezierTo(cx + dir * w * 0.17, h * 0.73, cx + dir * w * 0.145, h * 0.925)
         ..lineTo(cx + dir * w * 0.055, h * 0.925)
-        ..quadraticBezierTo(cx + dir * w * 0.045, h * 0.74, cx + dir * w * 0.018, h * 0.55)
+        ..quadraticBezierTo(cx + dir * w * 0.045, h * 0.73, cx + dir * w * 0.022, h * 0.545)
         ..close();
-      canvas.drawPath(leg, paint);
+      canvas.drawPath(leg, bodyPaint);
       canvas.drawPath(leg, line);
     }
-    // 脚
+
+    // 脚：低调圆头
     for (final dir in [-1.0, 1.0]) {
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           Rect.fromLTWH(
-            dir < 0 ? cx - w * 0.18 : cx + w * 0.045,
-            h * 0.92,
-            w * 0.135,
-            h * 0.04,
+            dir < 0 ? cx - w * 0.16 : cx + w * 0.045,
+            h * 0.918,
+            w * 0.115,
+            h * 0.036,
           ),
-          const Radius.circular(8),
+          const Radius.circular(9),
         ),
-        paint,
+        bodyPaint,
       );
     }
+
+    // 立裁人台细节：领口弧、肩线、腰线、中轴缝（极淡，只增加质感）
+    canvas.drawArc(
+      Rect.fromLTWH(cx - w * 0.085, h * 0.155, w * 0.17, h * 0.055),
+      0,
+      math.pi,
+      false,
+      seam,
+    );
+    for (final dir in [-1.0, 1.0]) {
+      canvas.drawLine(
+        Offset(cx + dir * w * 0.055, h * 0.18),
+        Offset(cx + dir * w * 0.245, h * 0.215),
+        seam,
+      );
+    }
+    canvas.drawLine(
+      Offset(cx - w * 0.175, h * 0.395),
+      Offset(cx + w * 0.175, h * 0.395),
+      seam,
+    );
+    canvas.drawLine(
+      Offset(cx, h * 0.19),
+      Offset(cx, h * 0.54),
+      seam..style = PaintingStyle.stroke,
+    );
   }
 
   @override
