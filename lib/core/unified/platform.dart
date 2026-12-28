@@ -10,6 +10,25 @@ import 'slot.dart';
 import 'wardrobe_draft.dart';
 import 'platform_io.dart' if (dart.library.html) 'platform_web.dart' as impl;
 
+/// 收纳照片上的归一化分区矩形（0..1），与旧 ZoneHighlightOverlay 坐标一致。
+class ZoneRect {
+  const ZoneRect({
+    required this.id,
+    required this.name,
+    required this.x1,
+    required this.y1,
+    required this.x2,
+    required this.y2,
+  });
+
+  final String id;
+  final String name;
+  final double x1;
+  final double y1;
+  final double x2;
+  final double y2;
+}
+
 /// 本机衣橱中某一件单品的精简视图（用于「件数 → 单品 → 位置」下钻）。
 class WardrobeEntry {
   const WardrobeEntry({
@@ -22,6 +41,9 @@ class WardrobeEntry {
     required this.layer,
     this.imagePath,
     this.status = 'clean',
+    this.zoneId = '',
+    this.photoPath = '',
+    this.zones = const [],
   });
 
   final String id;
@@ -33,6 +55,9 @@ class WardrobeEntry {
   final String layer;
   final String? imagePath;
   final String status;
+  final String zoneId;
+  final String photoPath;
+  final List<ZoneRect> zones;
 
   String get locationSummary {
     final parts = [room, furniture, zone, layer].where((s) => s.isNotEmpty);

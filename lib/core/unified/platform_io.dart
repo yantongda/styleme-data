@@ -294,7 +294,7 @@ class IoPlatformPort implements UnifiedPlatformPort {
         columns: [
           'id', 'name', 'category', 'subcategory', 'color', 'status',
           'image_path', 'thumb_path', 'standardized_image_path',
-          'storage_room', 'storage_furniture', 'storage_zone', 'storage_layer',
+          'storage_room', 'storage_furniture', 'storage_zone', 'storage_layer', 'zone_id',
         ],
         where: 'is_active = 1',
       );
@@ -306,6 +306,30 @@ class IoPlatformPort implements UnifiedPlatformPort {
           r['name'] as String? ?? '',
         );
         if (found != slot) continue;
+        final zid = r['zone_id'] as String? ?? '';
+        String photo = '';
+        final zones = <ZoneRect>[];
+        if (zid.isNotEmpty) {
+          try {
+            final zrows = await db.query('storage_zone', where: 'id = ?', whereArgs: [zid]);
+            if (zrows.isNotEmpty) {
+              final fid = zrows.first['furniture_id'] as String;
+              final frows = await db.query('storage_furniture', where: 'id = ?', whereArgs: [fid]);
+              if (frows.isNotEmpty) photo = frows.first['photo_path'] as String? ?? '';
+              final all = await db.query('storage_zone', where: 'furniture_id = ?', whereArgs: [fid]);
+              for (final z in all) {
+                zones.add(ZoneRect(
+                  id: z['id'] as String,
+                  name: z['zone_name'] as String,
+                  x1: (z['x1'] as num?)?.toDouble() ?? 0,
+                  y1: (z['y1'] as num?)?.toDouble() ?? 0,
+                  x2: (z['x2'] as num?)?.toDouble() ?? 0,
+                  y2: (z['y2'] as num?)?.toDouble() ?? 0,
+                ));
+              }
+            }
+          } catch (_) {}
+        }
         out.add(WardrobeEntry(
           id: r['id'] as String,
           name: r['name'] as String,
@@ -320,6 +344,9 @@ class IoPlatformPort implements UnifiedPlatformPort {
                   ? r['thumb_path'] as String
                   : r['image_path'] as String?,
           status: r['status'] as String? ?? 'clean',
+          zoneId: zid,
+          photoPath: photo,
+          zones: zones,
         ));
       }
       return out;

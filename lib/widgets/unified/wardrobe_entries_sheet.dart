@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/unified/platform.dart';
 import '../../core/unified/slot.dart';
+import 'storage_photo_view.dart';
 
 Future<void> showWardrobeEntriesSheet({
   required BuildContext context,
@@ -210,6 +211,14 @@ class _LocationDetail extends StatelessWidget {
           const SizedBox(height: 12),
           const Divider(height: 1, color: Color(0xFFE8E6E1)),
           const SizedBox(height: 8),
+          if (entry.photoPath.isNotEmpty) ...[
+            StoragePhotoView(
+              photoPath: entry.photoPath,
+              zones: entry.zones,
+              highlightedIds: entry.zoneId.isNotEmpty ? {entry.zoneId} : const {},
+            ),
+            const SizedBox(height: 8),
+          ],
           for (final r in rows) ...[
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
