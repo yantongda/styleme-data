@@ -14,6 +14,7 @@
 3. 对每项调用两次 `jimeng_image`（`model=high_aes_general_v50_flash`, `ratio=1:1`），记录返回的**任务 ID**与 `id`/`kind` 写入 `batch_map.json`。
 4. `python tool/wardrobe_assets/place_batch.py --map batch_map.json` 按任务 ID 精确归位到 `wardrobe_assets/<风格>/<品类>/`，更新 `items.csv` 状态。
 5. `python tool/wardrobe_assets/attribute_vector.py` 按 `ml/attributes_schema.py` 的 **60 维核心属性**（9 组）生成 `attribute_vectors.jsonl`；再运行 `gen_flutter_manifest.py` 导出 512×512 ASCII 文件名到 `assets/gallery/`，更新 `generated_asset_manifest.dart`。
+   同批运行 `python tool/wardrobe_assets/export_ml_dataset.py`，把已生成主图与 60 维标签同步到 `ml/data/wardrobe_gallery.csv`（训练标注基线）。
 6. `flutter pub get` → `flutter analyze --no-pub` → `flutter test --no-pub` → `flutter build web --no-pub`。
 7. `python tool/build_aab.py --universal` → `python tool/verify_apk.py <最新 rN.apk>`；把 `PROJECT_SUMMARY.md` / `docs/PRD.md` / `docs/device_acceptance_v2.md` / `docs/release_blockers.md` 中的最新包号更新为 rN。
 8. `git add -A && git commit && git push origin master`；再运行 `python .workbuddy/scripts/push_github_api.py`（环境变量 `GH_TOKEN`）增量同步 GitHub 镜像。
