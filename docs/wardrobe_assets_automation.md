@@ -9,7 +9,10 @@
 - 拍摄层锁死在 `taxonomy.json.master_prompt`，只换【风格段】和【主体段】；特写用 `detail_suffix`（纯微距，不出现整件）。
 
 ## 每日执行 SOP（Agent 定时任务按此运行）
-1. `jimeng_status` 查余额；若 `< 36` 积分则跳过本日并报告，不扣费。
+1. `jimeng_status` 查余额；若 `< 36` 积分先做**零点复核**（不扣费）：
+   - `python tool/wardrobe_assets/check_jimeng_cookies.py` 检查 `Partitions/dreamina-web/Network/Cookies` 的 mtime 是否为当天。
+   - 若为 `STALE`（即梦桌面端当日未打开，Cookies 仍是旧会话，接口会误报 0 积分）：打开即梦 AI 桌面端（`%LOCALAPPDATA%\Programs\dreamina-desktop\即梦 AI.exe`）刷新登录态与积分，待 Cookies mtime 更新到当天后**完全退出客户端**（释放独占锁），再重跑 `jimeng_status`。
+   - 仅当复核后余额仍 `< 36` 积分才跳过本日并报告，不扣费。
 2. `python tool/wardrobe_assets/next_batch.py --count 6` 取下一批待生成项的 `main`/`detail` 提示词。
 3. 对每项调用两次 `jimeng_image`（`model=high_aes_general_v50_flash`, `ratio=1:1`），记录返回的**任务 ID**与 `id`/`kind` 写入 `batch_map.json`。
 4. `python tool/wardrobe_assets/place_batch.py --map batch_map.json` 按任务 ID 精确归位到 `wardrobe_assets/<风格>/<品类>/`，更新 `items.csv` 状态。
